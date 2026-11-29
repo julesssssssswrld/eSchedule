@@ -157,12 +157,18 @@ fun RemindersScreen(
                                         .animateContentSize(),
                                 ) {
                                     if (state.completed.isEmpty()) {
-                                        if (state.filter == ReminderFilter.Completed) {
-                                            EmptyCard(
+                                        when (state.filter) {
+                                            ReminderFilter.Completed -> EmptyCard(
                                                 title = "Nothing completed yet",
-                                                message = "Reminders you finish or drop will be kept here.",
+                                                message = "Reminders you finish will be kept here.",
                                                 art = EmptyArt.Inbox,
                                             )
+                                            ReminderFilter.WontDo -> EmptyCard(
+                                                title = "Nothing dropped",
+                                                message = "Long-press a checkbox to mark a reminder “won’t do”.",
+                                                art = EmptyArt.Inbox,
+                                            )
+                                            else -> Unit
                                         }
                                     } else {
                                         if (state.showActive) Spacer(Modifier.height(Spacing.lg))
@@ -182,7 +188,11 @@ fun RemindersScreen(
                                                 .padding(horizontal = Spacing.sm, vertical = Spacing.sm),
                                         ) {
                                             Text(
-                                                text = "Completed & Won’t Do",
+                                                text = when (state.filter) {
+                                                    ReminderFilter.Completed -> "Completed"
+                                                    ReminderFilter.WontDo -> "Won’t Do"
+                                                    else -> "Completed & Won’t Do"
+                                                },
                                                 fontSize = 12.sp,
                                                 lineHeight = 18.sp,
                                                 fontWeight = FontWeight.Bold,
@@ -230,9 +240,10 @@ fun RemindersScreen(
 @Composable
 private fun ActiveEmpty(filter: ReminderFilter) {
     when (filter) {
+        ReminderFilter.Overdue -> EmptyCard("Nothing overdue", "You're on top of everything.", EmptyArt.Reminders)
         ReminderFilter.Today -> EmptyCard("Nothing due today", "Enjoy the free time.", EmptyArt.Reminders)
-        ReminderFilter.Week -> EmptyCard("Nothing due this week", "You're all clear for now.", EmptyArt.Reminders)
-        ReminderFilter.Month -> EmptyCard("Nothing due this month", "You're all clear for now.", EmptyArt.Reminders)
+        ReminderFilter.Week -> EmptyCard("Nothing due in the next 7 days", "You're all clear for now.", EmptyArt.Reminders)
+        ReminderFilter.Month -> EmptyCard("Nothing due in the next month", "You're all clear for now.", EmptyArt.Reminders)
         else -> EmptyCard("You're all caught up", "No pending reminders. Nice work!", EmptyArt.Reminders)
     }
 }

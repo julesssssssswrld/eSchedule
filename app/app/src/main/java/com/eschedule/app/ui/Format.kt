@@ -7,6 +7,7 @@ import com.eschedule.app.ui.components.ClassCardData
 import com.eschedule.app.ui.components.ReminderItemData
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -79,12 +80,12 @@ fun SchoolClass.toCard() = ClassCardData(
     location = location.ifBlank { "No room set" },
 )
 
-fun Reminder.toActiveItem(today: LocalDate) = ReminderItemData(
+fun Reminder.toActiveItem(now: LocalDateTime) = ReminderItemData(
     id = id,
     title = title,
-    dueLabel = dueLabel(today),
+    dueLabel = dueLabel(now.toLocalDate()),
     status = ReminderStatus.Open,
-    isOverdue = date.isBefore(today),
+    isOverdue = isOverdue(now),
 )
 
 fun Reminder.toCompletedItem() = ReminderItemData(

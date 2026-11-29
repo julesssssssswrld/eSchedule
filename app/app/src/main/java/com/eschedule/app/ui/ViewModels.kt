@@ -78,7 +78,7 @@ class HomeViewModel(
                 .firstOrNull { !time.isBefore(it.startTime) && time.isBefore(it.endTime) }
                 ?.toCard(),
             upcomingClasses = todays.filter { it.startTime.isAfter(time) }.map { it.toCard() },
-            reminders = openReminders.take(HOME_REMINDER_LIMIT).map { it.toActiveItem(today) },
+            reminders = openReminders.take(HOME_REMINDER_LIMIT).map { it.toActiveItem(now) },
             moreReminders = (openReminders.size - HOME_REMINDER_LIMIT).coerceAtLeast(0),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
@@ -151,8 +151,12 @@ class ClassesViewModel(private val repository: ClassRepository) : ViewModel() {
 // ─── Reminders ───────────────────────────────────────────────────────────────
 
 enum class ReminderFilter(val label: String) {
-    All("All"), Today("Today"), Week("Week"), Month("Month"), Completed("Completed"),
+    All("All"), Today("Today"), Week("Week"), Month("Month"), Overdue("Overdue"),
+    Completed("Completed"), WontDo("Won’t Do"),
 }
+
+/** Filters that show only finished reminders (no open list). */
+private val ClosedFilters = setOf(ReminderFilter.Completed, ReminderFilter.WontDo)
 
 data class RemindersUiState(
     val loaded: Boolean = false,
@@ -162,8 +166,8 @@ data class RemindersUiState(
     val active: List<ReminderItemData> = emptyList(),
     val completed: List<ReminderItemData> = emptyList(),
 ) {
-    val showActive: Boolean get() = filter != ReminderFilter.Completed
-    val showCompleted: Boolean get() = filter == ReminderFilter.All || filter == ReminderFilter.Completed
+    val showActive: Boolean get() = filter !in ClosedFilters
+    val showCompleted: Boolean get() = filter == ReminderFilter.All || filter in ClosedFilters
 }
 
 class RemindersViewModel(private val repository: ReminderRepository) : ViewModel() {
@@ -174,23 +178,34 @@ class RemindersViewModel(private val repository: ReminderRepository) : ViewModel
         repository.active,
         repository.completed,
         filter,
-        todayTicker(),
-    ) { active, completed, filter, today ->
-        val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        val weekEnd = weekStart.plusDays(6)
+        // Per-minute so a timed reminder turns overdue the moment its time passes.
+        minuteTicker(),
+    ) { active, completed, filter, now ->
+        val today = now.toLocalDate()
+        // Week / Month look ahead from today (rolling), so they always show what's coming up —
+        // a calendar Mon–Sun week would only show past days by the weekend. Earlier days are Overdue's job.
+        val weekEnd = today.plusDays(7)      // exclusive: today + the next 6 days
+        val monthEnd = today.plusMonths(1)   // exclusive: up to the same date next month
         val visible = when (filter) {
             ReminderFilter.All -> active
             ReminderFilter.Today -> active.filter { it.date == today }
-            ReminderFilter.Week -> active.filter { !it.date.isBefore(weekStart) && !it.date.isAfter(weekEnd) }
-            ReminderFilter.Month -> active.filter { it.date.year == today.year && it.date.month == today.month }
-            ReminderFilter.Completed -> emptyList()
+            ReminderFilter.Week -> active.filter { !it.date.isBefore(today) && it.date.isBefore(weekEnd) }
+            ReminderFilter.Month -> active.filter { !it.date.isBefore(today) && it.date.isBefore(monthEnd) }
+            ReminderFilter.Completed, ReminderFilter.WontDo -> emptyList()
+            // Same rule as the red due label (toActiveItem).
+            ReminderFilter.Overdue -> active.filter { it.isOverdue(now) }
         }
         RemindersUiState(
             loaded = true,
             hasAny = active.isNotEmpty() || completed.isNotEmpty(),
             filter = filter,
-            active = visible.map { it.toActiveItem(today) },
-            completed = completed.map { it.toCompletedItem() },
+            active = visible.map { it.toActiveItem(now) },
+            // All keeps both kinds together; Completed and Won't Do each show only their own.
+            completed = when (filter) {
+                ReminderFilter.Completed -> completed.filter { !it.wontDo }
+                ReminderFilter.WontDo -> completed.filter { it.wontDo }
+                else -> completed
+            }.map { it.toCompletedItem() },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RemindersUiState())
 

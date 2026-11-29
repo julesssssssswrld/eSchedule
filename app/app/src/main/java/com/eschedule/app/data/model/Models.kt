@@ -5,6 +5,7 @@ import com.eschedule.app.data.local.ReminderEntity
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 
 /** A class that repeats on [days] between [startDate] and [endDate] (inclusive). */
@@ -55,6 +56,13 @@ data class Reminder(
             wontDo -> ReminderStatus.WontDo
             else -> ReminderStatus.Done
         }
+
+    /**
+     * Past due at [now]: a timed reminder once its time has passed, an untimed one once its day is over.
+     * Only meaningful for open reminders.
+     */
+    fun isOverdue(now: LocalDateTime): Boolean =
+        if (time != null) date.atTime(time).isBefore(now) else date.isBefore(now.toLocalDate())
 }
 
 // ── Entity ↔ model mapping ─────────────────────────────────────────────────────
