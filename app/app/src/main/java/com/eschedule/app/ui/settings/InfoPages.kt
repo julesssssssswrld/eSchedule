@@ -1,7 +1,10 @@
 package com.eschedule.app.ui.settings
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,24 +13,33 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.pm.PackageInfoCompat
+import com.eschedule.app.R
 import com.eschedule.app.theme.AppTheme
 import com.eschedule.app.theme.Spacing
 import com.eschedule.app.ui.components.EmptyAction
 import com.eschedule.app.ui.components.FigmaTextMuted
 import com.eschedule.app.ui.components.ScreenMargin
+import com.eschedule.app.ui.components.appShadow
 import com.eschedule.app.widget.WidgetPinner
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -95,17 +107,68 @@ private val AboutParagraphs = listOf(
 /** Space left under a page so its last line can scroll above the floating nav bar. */
 private val BottomClearance = 140.dp
 
+/** Size of the logo on the About page. */
+private val LogoSize = 88.dp
+private val LogoCorner = 22.dp
+
+/**
+ * The launcher icon, drawn from its two adaptive-icon layers (Compose can't load the
+ * `<adaptive-icon>` XML itself). The layers are 108dp canvases of which only the middle 72dp is
+ * meant to show, so they're drawn 1.5× larger than the box and clipped to it.
+ */
+@Composable
+private fun AppLogo(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .appShadow(cornerRadius = LogoCorner)
+            .size(LogoSize)
+            .clip(RoundedCornerShape(LogoCorner)),
+        contentAlignment = Alignment.Center,
+    ) {
+        val layerSize = LogoSize * 1.5f
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_background),
+            contentDescription = null,
+            modifier = Modifier.requiredSize(layerSize),
+        )
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = "eSchedule logo",
+            modifier = Modifier.requiredSize(layerSize),
+        )
+    }
+}
+
+/** Read from the installed package so it always matches the build. */
+private fun appVersion(context: Context): String? = runCatching {
+    val pm = context.packageManager
+    val info = if (Build.VERSION.SDK_INT >= 33) {
+        pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
+    } else {
+        @Suppress("DEPRECATION")
+        pm.getPackageInfo(context.packageName, 0)
+    }
+    "Version ${info.versionName} (${PackageInfoCompat.getLongVersionCode(info)})"
+}.getOrNull()
+
 @Composable
 fun AboutContent() {
+    val context = LocalContext.current
+    val version = remember { appVersion(context) }
     Column(modifier = Modifier.padding(horizontal = ScreenMargin)) {
+        Spacer(Modifier.height(Spacing.sm))
+        AppLogo(modifier = Modifier.align(Alignment.CenterHorizontally))
+        Spacer(Modifier.height(Spacing.md))
         Text(
-            text = "eSchedule",
-            fontSize = 16.sp,
-            lineHeight = 24.sp,
+            text = stringResource(R.string.app_name),
+            fontSize = 20.sp,
+            lineHeight = 28.sp,
             fontWeight = FontWeight.Bold,
             color = AppTheme.colors.title,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(Spacing.sm))
+        Spacer(Modifier.height(Spacing.lg))
         AboutParagraphs.forEachIndexed { index, paragraph ->
             if (index > 0) Spacer(Modifier.height(Spacing.md))
             BodyText(paragraph)
@@ -141,6 +204,18 @@ fun AboutContent() {
                     }
                 }
             }
+        }
+
+        if (version != null) {
+            Spacer(Modifier.height(Spacing.lg))
+            Text(
+                text = version,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                color = FigmaTextMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         Spacer(Modifier.height(BottomClearance))
     }
