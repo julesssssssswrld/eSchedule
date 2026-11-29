@@ -40,7 +40,6 @@ import com.eschedule.app.ui.ReminderFilter
 import com.eschedule.app.ui.RemindersUiState
 import com.eschedule.app.ui.components.AnimatedReminderRow
 import com.eschedule.app.ui.components.CardRadius
-import com.eschedule.app.ui.components.EScheduleFab
 import com.eschedule.app.ui.components.EmptyArt
 import com.eschedule.app.ui.components.EmptyCard
 import com.eschedule.app.ui.components.EmptyState
@@ -57,7 +56,6 @@ fun RemindersScreen(
     onFilterChange: (ReminderFilter) -> Unit,
     onStatusChange: (Long, ReminderStatus) -> Unit,
     onReminderMoreClick: (Long) -> Unit,
-    onAddReminder: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Rows only animate in once the first data has been shown (not on every tab visit).
@@ -84,7 +82,7 @@ fun RemindersScreen(
                     EmptyState(
                         art = EmptyArt.Inbox,
                         title = "No reminders yet",
-                        message = "Tap + to add your first one — long-press a checkbox to mark it “won’t do”.",
+                        message = "Tap + to add your first one.",
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -224,14 +222,6 @@ fun RemindersScreen(
                     }
                 }
             }
-
-            // ── FAB: 56dp, 24dp from the right edge, 16dp above the nav pill
-            EScheduleFab(
-                onClick = onAddReminder,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = Spacing.lg, bottom = 104.dp),
-            )
         }
     }
 }

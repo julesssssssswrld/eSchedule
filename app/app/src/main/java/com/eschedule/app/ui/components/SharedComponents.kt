@@ -101,8 +101,10 @@ fun ClassCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
+            .pressScale(interaction, pressedScale = 0.97f)
             .fillMaxWidth()
             .heightIn(min = 72.dp)
             .appShadow(cornerRadius = CardRadius)
@@ -110,7 +112,7 @@ fun ClassCard(
             .clip(RoundedCornerShape(CardRadius))
             .then(
                 if (onClick != null) Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = interaction,
                     indication = null,
                     onClick = onClick,
                 ) else Modifier
@@ -221,12 +223,14 @@ fun ReminderListItem(
             maxLines = 1,
         )
         if (showMoreButton) {
+            val moreInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .size(40.dp)
+                    .pressScale(moreInteraction, pressedScale = 0.82f)
                     .clip(CircleShape)
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = moreInteraction,
                         indication = null,
                         onClick = onMoreClick,
                     ),
@@ -288,12 +292,12 @@ fun AnimatedReminderRow(
     AnimatedVisibility(
         visibleState = visible,
         modifier = modifier,
-        enter = slideInHorizontally(tween(ROW_ANIM_MS)) { w -> if (enterSide == RowSide.Left) -w / 3 else w / 3 } +
-            fadeIn(tween(ROW_ANIM_MS)) +
-            expandVertically(tween(ROW_ANIM_MS)),
-        exit = slideOutHorizontally(tween(ROW_ANIM_MS)) { w -> if (exitSide == RowSide.Left) -w else w } +
-            fadeOut(tween(ROW_ANIM_MS)) +
-            shrinkVertically(tween(ROW_ANIM_MS, delayMillis = 120)),
+        enter = slideInHorizontally(Motion.enter(ROW_ANIM_MS + 80)) { w -> if (enterSide == RowSide.Left) -w / 3 else w / 3 } +
+            fadeIn(Motion.enter(ROW_ANIM_MS)) +
+            expandVertically(Motion.standard(ROW_ANIM_MS)),
+        exit = slideOutHorizontally(Motion.exit(ROW_ANIM_MS)) { w -> if (exitSide == RowSide.Left) -w else w } +
+            fadeOut(Motion.exit(ROW_ANIM_MS)) +
+            shrinkVertically(Motion.standard(ROW_ANIM_MS, delayMillis = 140)),
     ) {
         ReminderListItem(
             data = data.copy(status = pending ?: data.status),
@@ -348,21 +352,23 @@ fun FigmaCheckbox(
     )
     val checkProgress by animateFloatAsState(
         targetValue = if (status == ReminderStatus.Done) 1f else 0f,
-        animationSpec = tween(200),
+        animationSpec = Motion.standard(260),
         label = "checkDraw",
     )
     val dashProgress by animateFloatAsState(
         targetValue = if (status == ReminderStatus.WontDo) 1f else 0f,
-        animationSpec = tween(200),
+        animationSpec = Motion.standard(220),
         label = "dashDraw",
     )
 
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .size(40.dp)
+            .pressScale(interaction, pressedScale = 0.82f)
             .clip(CircleShape)
             .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interaction,
                 indication = null,
                 onClick = onClick,
                 onLongClick = {
@@ -455,16 +461,18 @@ fun FilterChip(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(25.dp)
-    val bg by animateColorAsState(if (selected) AppTheme.colors.primary else Color.Transparent, tween(200), label = "chipBg")
-    val fg by animateColorAsState(if (selected) Color.White else FigmaTextMuted, tween(200), label = "chipFg")
+    val bg by animateColorAsState(if (selected) AppTheme.colors.primary else Color.Transparent, Motion.standard(220), label = "chipBg")
+    val fg by animateColorAsState(if (selected) Color.White else FigmaTextMuted, Motion.standard(220), label = "chipFg")
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
+            .pressScale(interaction, pressedScale = 0.94f)
             .height(36.dp)
             .background(bg, shape)
             .border(1.dp, AppTheme.colors.hairline, shape)
             .clip(shape)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interaction,
                 indication = null,
                 onClick = onClick,
             )
@@ -490,14 +498,16 @@ fun EScheduleFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Image(
         painter = painterResource(if (AppTheme.colors.dark) R.drawable.ic_fab_add_dark else R.drawable.ic_fab_add),
         contentDescription = "Add",
         modifier = modifier
+            .pressScale(interaction, pressedScale = 0.88f)
             .size(56.dp)
             .clip(CircleShape)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interaction,
                 indication = null,
                 onClick = onClick,
             ),

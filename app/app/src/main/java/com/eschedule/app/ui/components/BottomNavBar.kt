@@ -1,7 +1,8 @@
 package com.eschedule.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,12 +24,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -138,6 +141,7 @@ fun BottomNavBar(
         }
 
         // ── Scan FAB (85 × 85 Figma asset: #F7F7F7 ring + yellow disc + scan glyph) ──
+        val fabInteraction = remember { MutableInteractionSource() }
         Image(
             // Scan tab uses the solid-yellow camera variant (Figma "Scan" frame)
             painter = painterResource(
@@ -151,10 +155,11 @@ fun BottomNavBar(
             contentDescription = if (currentTab == TabRoute.Scan) "Capture" else "Scan",
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .pressScale(fabInteraction, pressedScale = 0.9f)
                 .size(FabSize)
                 .clip(CircleShape)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = fabInteraction,
                     indication = null,
                     onClick = onScanClick,
                 ),
@@ -171,17 +176,27 @@ private fun NavTab(
 ) {
     val tint by animateColorAsState(
         targetValue = if (isSelected) ActiveTint else InactiveTint,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = Motion.standard(220),
         label = "tint_${item.label}",
     )
+    // A small springy "pop" on the icon whenever its tab becomes selected.
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(isSelected) {
+        if (isSelected) {
+            pop.animateTo(1.14f, Motion.standard(110))
+            pop.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 500f))
+        }
+    }
+    val interaction = remember { MutableInteractionSource() }
 
     Box(
         modifier = modifier
             .width(NavTabWidth)
             .fillMaxHeight()
+            .pressScale(interaction, pressedScale = 0.88f)
             .clip(RoundedCornerShape(PillRadius))
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interaction,
                 indication = null,
                 onClick = onClick,
             ),
@@ -193,7 +208,11 @@ private fun NavTab(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .offset(y = item.iconTop)
-                .size(item.iconSize),
+                .size(item.iconSize)
+                .graphicsLayer {
+                    scaleX = pop.value
+                    scaleY = pop.value
+                },
         )
         Text(
             text = item.label,

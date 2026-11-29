@@ -2,18 +2,21 @@ package com.eschedule.app.ui
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -25,12 +28,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.eschedule.app.theme.AppTheme
+import com.eschedule.app.theme.Spacing
+import com.eschedule.app.ui.components.EScheduleFab
 import com.eschedule.app.data.ImportPlan
 import com.eschedule.app.data.SaveCheck
 import com.eschedule.app.data.ScanStage
@@ -50,6 +57,7 @@ import com.eschedule.app.ui.classes.ClassSheet
 import com.eschedule.app.ui.classes.ClassesScreen
 import com.eschedule.app.ui.classes.ViewClassSheet
 import com.eschedule.app.ui.components.BottomNavBar
+import com.eschedule.app.ui.components.Motion
 import com.eschedule.app.ui.components.TabRoute
 import com.eschedule.app.ui.home.HomeScreen
 import com.eschedule.app.ui.reminders.AddReminderSheet
@@ -197,53 +205,79 @@ fun AppScaffold(
             // Screens handle their own insets (titles sit under the status bar, lists clear the
             // floating nav bar), so Scaffold's innerPadding is intentionally not applied.
             @Suppress("UNUSED_EXPRESSION") innerPadding
-            Crossfade(
-                targetState = currentTab,
-                animationSpec = tween(durationMillis = 220),
-                modifier = Modifier.fillMaxSize(),
-                label = "tabContent",
-            ) { tab ->
-                when (tab) {
-                    TabRoute.Home -> HomeScreen(
-                        state = homeState,
-                        onClassClick = { viewClassId = it },
-                        onReminderMoreClick = { viewReminderId = it },
-                        onReminderStatusChange = homeVm::setStatus,
-                        onSeeAllReminders = { currentTab = TabRoute.Reminders },
-                        onAddClass = { showAddClass = true },
-                        onScan = { currentTab = TabRoute.Scan },
-                    )
-                    TabRoute.Classes -> ClassesScreen(
-                        blocks = weekBlocks,
-                        hasAnyClasses = hasClasses,
-                        onClassClick = { viewClassId = it },
-                        onAddClass = { showAddClass = true },
-                    )
-                    TabRoute.Scan -> ScanScreen(
-                        captureRequested = captureRequested,
-                        onCaptureHandled = { captureRequested = false },
-                        onImageCaptured = { jpeg, rotation -> runScan(jpeg, rotation) },
-                        frozenFrame = frozenFrame,
-                        scanStage = scanStage,
-                    )
-                    TabRoute.Reminders -> RemindersScreen(
-                        state = remindersState,
-                        onFilterChange = remindersVm::setFilter,
-                        onStatusChange = remindersVm::setStatus,
-                        onReminderMoreClick = { viewReminderId = it },
-                        onAddReminder = { showAddReminder = true },
-                    )
-                    TabRoute.Settings -> SettingsScreen(
-                        notifications = notificationPrefs,
-                        onNotificationsChange = settingsVm::updateNotifications,
-                        apiKeys = apiKeys,
-                        activeApiKeyId = activeApiKeyId,
-                        onSaveApiKey = settingsVm::saveApiKey,
-                        onDeleteApiKey = settingsVm::deleteApiKey,
-                        onSetActiveApiKey = settingsVm::setActiveApiKey,
-                        themeMode = themeMode,
-                        onThemeModeChange = settingsVm::setThemeMode,
-                        onResetApp = { settingsVm.resetApp { toast("App reset") } },
+            Box(Modifier.fillMaxSize()) {
+                // Material "fade through": the old tab fades out quickly, then the new one fades in
+                // while settling up from a slightly smaller scale — no two screens fully overlap.
+                AnimatedContent(
+                    targetState = currentTab,
+                    transitionSpec = {
+                        (fadeIn(Motion.enter(260, delayMillis = 70)) +
+                            scaleIn(Motion.enter(320, delayMillis = 70), initialScale = 0.96f))
+                            .togetherWith(fadeOut(Motion.exit(90)))
+                            .using(SizeTransform(clip = false))
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    label = "tabContent",
+                ) { tab ->
+                    when (tab) {
+                        TabRoute.Home -> HomeScreen(
+                            state = homeState,
+                            onClassClick = { viewClassId = it },
+                            onReminderMoreClick = { viewReminderId = it },
+                            onReminderStatusChange = homeVm::setStatus,
+                            onSeeAllReminders = { currentTab = TabRoute.Reminders },
+                            onAddClass = { showAddClass = true },
+                            onScan = { currentTab = TabRoute.Scan },
+                        )
+                        TabRoute.Classes -> ClassesScreen(
+                            blocks = weekBlocks,
+                            hasAnyClasses = hasClasses,
+                            onClassClick = { viewClassId = it },
+                        )
+                        TabRoute.Scan -> ScanScreen(
+                            captureRequested = captureRequested,
+                            onCaptureHandled = { captureRequested = false },
+                            onImageCaptured = { jpeg, rotation -> runScan(jpeg, rotation) },
+                            frozenFrame = frozenFrame,
+                            scanStage = scanStage,
+                        )
+                        TabRoute.Reminders -> RemindersScreen(
+                            state = remindersState,
+                            onFilterChange = remindersVm::setFilter,
+                            onStatusChange = remindersVm::setStatus,
+                            onReminderMoreClick = { viewReminderId = it },
+                        )
+                        TabRoute.Settings -> SettingsScreen(
+                            notifications = notificationPrefs,
+                            onNotificationsChange = settingsVm::updateNotifications,
+                            apiKeys = apiKeys,
+                            activeApiKeyId = activeApiKeyId,
+                            onSaveApiKey = settingsVm::saveApiKey,
+                            onDeleteApiKey = settingsVm::deleteApiKey,
+                            onSetActiveApiKey = settingsVm::setActiveApiKey,
+                            themeMode = themeMode,
+                            onThemeModeChange = settingsVm::setThemeMode,
+                            onResetApp = { settingsVm.resetApp { toast("App reset") } },
+                        )
+                    }
+                }
+
+                // The "+" sits outside the tab transition, so it stays perfectly still while
+                // screens change; it only fades when moving to a tab that has no "+".
+                AnimatedVisibility(
+                    visible = currentTab == TabRoute.Classes || currentTab == TabRoute.Reminders,
+                    enter = fadeIn(Motion.enter(220, delayMillis = 70)),
+                    exit = fadeOut(Motion.exit(90)),
+                    // 56dp button, 24dp from the right edge, 16dp above the nav pill
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = Spacing.lg, bottom = 104.dp),
+                ) {
+                    EScheduleFab(
+                        onClick = {
+                            if (currentTab == TabRoute.Reminders) showAddReminder = true
+                            else showAddClass = true
+                        },
                     )
                 }
             }
@@ -252,8 +286,8 @@ fun AppScaffold(
         // ─── Review Scan (full screen, above the nav bar) ────────────────────────────
         AnimatedVisibility(
             visible = reviewItems != null,
-            enter = fadeIn() + slideInVertically { it / 12 },
-            exit = fadeOut() + slideOutVertically { it / 12 },
+            enter = fadeIn(Motion.enter(300)) + slideInVertically(Motion.enter(400)) { it / 8 },
+            exit = fadeOut(Motion.exit(200)) + slideOutVertically(Motion.exit(220)) { it / 8 },
         ) {
             // Keep the last list while the exit animation plays.
             var shown by remember { mutableStateOf(reviewItems.orEmpty()) }
