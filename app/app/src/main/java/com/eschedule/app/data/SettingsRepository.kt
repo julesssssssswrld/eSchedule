@@ -39,7 +39,8 @@ class SettingsRepository(context: Context) {
             classAlerts = prefs.getBoolean(KEY_CLASS_ALERTS, true),
             classLeadMinutes = prefs.getInt(KEY_CLASS_LEAD, 10),
             reminderAlerts = prefs.getBoolean(KEY_REMINDER_ALERTS, true),
-            reminderLeadMinutes = prefs.getInt(KEY_REMINDER_LEAD, 0),
+            // Older builds offered "1 day before" (1440); the longest choice now is 60 min.
+            reminderLeadMinutes = prefs.getInt(KEY_REMINDER_LEAD, 0).coerceIn(0, 60),
             sound = prefs.getBoolean(KEY_SOUND, true),
             vibrate = prefs.getBoolean(KEY_VIBRATE, true),
         )

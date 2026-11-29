@@ -429,7 +429,8 @@ private fun RadioDot(selected: Boolean) {
 // ── Notification & Reminder ───────────────────────────────────────────────────
 
 private val ClassLeadOptions = listOf(5, 10, 15, 30, 60)
-private val ReminderLeadOptions = listOf(0, 10, 60, 1440)
+/** Same choices as classes, plus alerting right at the due time. */
+private val ReminderLeadOptions = listOf(0) + ClassLeadOptions
 
 @Composable
 private fun NotificationsContent(
@@ -484,6 +485,7 @@ private fun NotificationsContent(
                             )
                         }
                     },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             Spacer(Modifier.height(Spacing.lg))
@@ -530,14 +532,7 @@ private fun NotificationsContent(
                     title = "Alert me",
                     options = ReminderLeadOptions,
                     selected = prefs.reminderLeadMinutes,
-                    label = {
-                        when (it) {
-                            0 -> "At due time"
-                            60 -> "1 hour before"
-                            1440 -> "1 day before"
-                            else -> "$it min before"
-                        }
-                    },
+                    label = { if (it == 0) "At due time" else "$it min before" },
                     onSelect = { v -> onChange { it.copy(reminderLeadMinutes = v) } },
                 )
             }
@@ -564,6 +559,8 @@ private fun NotificationsContent(
         EmptyAction(
             text = "Send a test notification",
             primary = false,
+            // Full width so it lines up with the cards above instead of hugging the left edge.
+            modifier = Modifier.fillMaxWidth(),
             onClick = {
                 val shown = Notifier.show(
                     context = context,
@@ -760,7 +757,11 @@ private fun ApiKeysContent(
 
         val editing = draft
         if (editing == null) {
-            EmptyAction(text = "Add key", onClick = { draft = KeyDraft(null, "", "") })
+            EmptyAction(
+                text = "Add key",
+                onClick = { draft = KeyDraft(null, "", "") },
+                modifier = Modifier.align(Alignment.End),
+            )
         } else {
             KeyEditor(
                 draft = editing,
@@ -869,9 +870,13 @@ private fun KeyEditor(
                 },
             )
             Spacer(Modifier.height(Spacing.md))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                EmptyAction(text = "Save", onClick = onSave)
+            // Right-aligned, with the main action last (where the thumb ends up), as in system dialogs.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+            ) {
                 EmptyAction(text = "Cancel", primary = false, onClick = onCancel)
+                EmptyAction(text = "Save", onClick = onSave)
             }
         }
     }
