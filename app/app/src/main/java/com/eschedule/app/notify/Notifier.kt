@@ -4,24 +4,36 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
+import android.content.ContentResolver
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.eschedule.app.MainActivity
 import com.eschedule.app.R
+import com.eschedule.app.data.AlertTone
+import com.eschedule.app.data.NotificationPrefs
 
-/** Builds and posts the class / reminder notifications. */
+/** Builds and posts the class / reminder notifications, and owns their channels and tones. */
 object Notifier {
+
+    private const val TAG = "Notifier"
 
     enum class Kind(val id: String, val channelName: String, val channelDescription: String) {
         Class("class", "Class reminders", "A heads-up before a class starts"),
         Reminder("reminder", "Reminder alerts", "When one of your reminders is due"),
     }
+
+    /** An item's notice and due alerts share an id, so the due alert replaces the notice. */
+    fun notificationId(kind: Kind, itemId: Long): Int = (kind.id.hashCode() * 31 + itemId).toInt()
 
     /** Notifications are allowed: the runtime permission (Android 13+) and the system switch. */
     fun canPost(context: Context): Boolean {
@@ -31,69 +43,112 @@ object Notifier {
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
+    // ── Tones ─────────────────────────────────────────────────────────────────
+
+    private val alertAudio: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+
     /**
-     * Channel settings can't be changed once created, so the sound / vibrate choice is part of the
-     * channel id: each combination gets its own channel and the right one is picked per alert.
+     * The sound file for [tone]. App tones are addressed by name, not resource id: channels keep
+     * this URI forever, and a name stays valid across app updates where an id may not.
      */
-    private fun channelFor(context: Context, kind: Kind, sound: Boolean, vibrate: Boolean): String {
-        val id = "${kind.id}_${if (sound) "sound" else "silent"}_${if (vibrate) "vibrate" else "still"}"
-        if (Build.VERSION.SDK_INT >= 26) {
-            val manager = context.getSystemService(NotificationManager::class.java)
-            if (manager.getNotificationChannel(id) == null) {
-                val details = buildList {
-                    add(if (sound) "sound" else "silent")
-                    add(if (vibrate) "vibrate" else "no vibration")
-                }.joinToString(", ")
-                val channel = NotificationChannel(id, "${kind.channelName} ($details)", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = kind.channelDescription
-                    if (!sound) setSound(null, null)
-                    enableVibration(vibrate)
-                }
-                manager.createNotificationChannel(channel)
-            }
+    fun soundUri(context: Context, tone: AlertTone): Uri =
+        tone.rawName?.let { Uri.parse("${ContentResolver.SCHEME_ANDROID_RESOURCE}://${context.packageName}/raw/$it") }
+            ?: Settings.System.DEFAULT_NOTIFICATION_URI
+
+    /** Plays [tone] once, for the Settings preview. The caller stops the returned ringtone. */
+    fun preview(context: Context, tone: AlertTone): Ringtone? = runCatching {
+        RingtoneManager.getRingtone(context, soundUri(context, tone))?.apply {
+            audioAttributes = alertAudio
+            play()
         }
-        return id
+    }.onFailure { Log.w(TAG, "Couldn't preview $tone", it) }.getOrNull()
+
+    // ── Channels ──────────────────────────────────────────────────────────────
+
+    /** A channel's sound and vibration are fixed once created, so the choice is part of its id. */
+    private fun channelId(kind: Kind, prefs: NotificationPrefs): String {
+        val sound = if (prefs.sound) prefs.tone.name.lowercase() else "silent"
+        val vibrate = if (prefs.vibrate) "vibrate" else "still"
+        return "${kind.id}_${sound}_$vibrate"
     }
 
-    /** Posts a notification; returns false when notifications aren't allowed. */
+    /**
+     * Creates the channels the current settings use and deletes every other one, so the phone's
+     * notification settings list exactly one channel per kind instead of one per combination ever
+     * picked. Called whenever alerts are planned.
+     */
+    fun syncChannels(context: Context, prefs: NotificationPrefs) {
+        if (Build.VERSION.SDK_INT < 26) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val wanted = Kind.entries.associateBy { channelId(it, prefs) }
+        manager.notificationChannels
+            .filter { it.id !in wanted }
+            .forEach { manager.deleteNotificationChannel(it.id) }
+        wanted.forEach { (id, kind) -> ensureChannel(context, manager, id, kind, prefs) }
+    }
+
+    private fun ensureChannel(context: Context, manager: NotificationManager, id: String, kind: Kind, prefs: NotificationPrefs) {
+        if (Build.VERSION.SDK_INT < 26 || manager.getNotificationChannel(id) != null) return
+        val channel = NotificationChannel(id, kind.channelName, NotificationManager.IMPORTANCE_HIGH).apply {
+            description = kind.channelDescription
+            setSound(if (prefs.sound) soundUri(context, prefs.tone) else null, alertAudio)
+            enableVibration(prefs.vibrate)
+            lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    // ── Posting ───────────────────────────────────────────────────────────────
+
+    /**
+     * Posts an alert with the sound and vibration in [prefs]. Reminder alerts get a "Done" button
+     * that completes the reminder without opening the app. Returns false when notifications aren't
+     * allowed.
+     */
     @SuppressLint("MissingPermission")
     fun show(
         context: Context,
-        notificationId: Int,
         kind: Kind,
+        itemId: Long,
         title: String,
         text: String,
-        sound: Boolean,
-        vibrate: Boolean,
+        prefs: NotificationPrefs,
     ): Boolean {
-        if (!canPost(context)) return false
+        if (!canPost(context)) {
+            Log.w(TAG, "Notifications are off; dropped the $kind alert for item $itemId")
+            return false
+        }
 
-        val openApp = PendingIntent.getActivity(
-            context,
-            0,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+        val channel = channelId(kind, prefs)
+        if (Build.VERSION.SDK_INT >= 26) {
+            ensureChannel(context, context.getSystemService(NotificationManager::class.java), channel, kind, prefs)
+        }
 
-        val builder = NotificationCompat.Builder(context, channelFor(context, kind, sound, vibrate))
+        val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(if (kind == Kind.Class) NotificationCompat.CATEGORY_EVENT else NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
-            .setContentIntent(openApp)
+            .setContentIntent(MainActivity.openIntent(context))
 
-        if (Build.VERSION.SDK_INT < 26) {
-            // Before channels existed, sound / vibration are per notification.
-            var defaults = 0
-            if (sound) defaults = defaults or NotificationCompat.DEFAULT_SOUND
-            if (vibrate) defaults = defaults or NotificationCompat.DEFAULT_VIBRATE
-            builder.setDefaults(defaults)
+        if (kind == Kind.Reminder) {
+            builder.addAction(R.drawable.ic_notification, "Done", ReminderDoneReceiver.intent(context, itemId, fromWidget = false))
         }
 
-        NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+        if (Build.VERSION.SDK_INT < 26) {
+            // Before channels existed, sound and vibration are set per notification.
+            if (prefs.sound) builder.setSound(soundUri(context, prefs.tone))
+            if (prefs.vibrate) builder.setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+        }
+
+        NotificationManagerCompat.from(context).notify(notificationId(kind, itemId), builder.build())
         return true
     }
 }

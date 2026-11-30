@@ -11,6 +11,10 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Vibration on Android 7.x, where it is set per notification rather than per channel -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Lets Settings ask to exempt the app from battery optimization so alerts aren't held back -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:name=".EScheduleApp"
@@ -35,7 +39,7 @@
             android:name=".notify.AlarmReceiver"
             android:exported="false" />
 
-        <!-- Starting the process is enough: the app re-plans every alarm on start-up. -->
+        <!-- Re-plans every alarm after a reboot, an update, a clock change or exact alarms being allowed -->
         <receiver
             android:name=".notify.BootReceiver"
             android:exported="true">
@@ -44,8 +48,15 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- "Done" from a reminder notification or the reminders widget's checkbox -->
+        <receiver
+            android:name=".notify.ReminderDoneReceiver"
+            android:exported="false" />
+
         <!-- Home-screen widgets -->
         <receiver
             android:name=".widget.TodayWidgetProvider"
@@ -59,7 +70,24 @@
                 android:resource="@xml/widget_today_info" />
         </receiver>
 
-        <!-- Wakes the widgets when a class starts or ends -->
+        <receiver
+            android:name=".widget.RemindersWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_reminders_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_reminders_info" />
+        </receiver>
+
+        <!-- Shows "added to home screen" once the launcher confirms a widget was pinned -->
+        <receiver
+            android:name=".widget.WidgetPinSuccessReceiver"
+            android:exported="false" />
+
+        <!-- Wakes the widgets when a class starts or ends, or a reminder comes due -->
         <receiver
             android:name=".widget.WidgetRefreshReceiver"
             android:exported="false" />

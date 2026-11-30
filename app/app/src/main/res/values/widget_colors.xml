@@ -8,4 +8,9 @@
     <!-- Brand colour used as text, and its soft tint for the current-class row -->
     <color name="widget_accent_text">#FF17376E</color>
     <color name="widget_accent_soft">#1F17376E</color>
+    <!-- Reminders widget: checkbox fill and outline, and the overdue due line (as in the app) -->
+    <color name="widget_check">#FF17376E</color>
+    <color name="widget_check_outline">#40000000</color>
+    <color name="widget_tile">#FFF3F4F6</color>
+    <color name="widget_overdue">#FFD93025</color>
 </resources>

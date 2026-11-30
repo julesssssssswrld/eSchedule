@@ -17,6 +17,14 @@ enum class ThemeMode(val label: String) {
 /** A saved API key with a name the user chose (e.g. "Gemini"). */
 data class ApiKeyEntry(val id: String, val label: String, val value: String)
 
+/** The sound an alert plays. [PhoneDefault] follows the phone's own notification sound. */
+enum class AlertTone(val label: String, /** File in res/raw; null = the phone's sound. */ val rawName: String?) {
+    PhoneDefault("Phone default", null),
+    Chime("Chime", "tone_chime"),
+    Ping("Ping", "tone_ping"),
+    Bell("Bell", "tone_bell"),
+}
+
 /** How class and reminder notifications should behave. */
 data class NotificationPrefs(
     val classAlerts: Boolean = true,
@@ -26,7 +34,13 @@ data class NotificationPrefs(
     /** Minutes before a reminder is due; 0 = at the due time. */
     val reminderLeadMinutes: Int = 0,
     val sound: Boolean = true,
+    val tone: AlertTone = AlertTone.PhoneDefault,
     val vibrate: Boolean = true,
+    /**
+     * Plan alerts as alarm-clock alarms: the system never delays or batches them (Doze, battery
+     * savers), at the cost of an alarm icon in the status bar.
+     */
+    val alarmClockDelivery: Boolean = true,
 )
 
 /** Small key-value settings (SharedPreferences), exposed as flows the UI can collect. */
@@ -42,7 +56,9 @@ class SettingsRepository(context: Context) {
             // Older builds offered "1 day before" (1440); the longest choice now is 60 min.
             reminderLeadMinutes = prefs.getInt(KEY_REMINDER_LEAD, 0).coerceIn(0, 60),
             sound = prefs.getBoolean(KEY_SOUND, true),
+            tone = AlertTone.entries.firstOrNull { it.name == prefs.getString(KEY_TONE, null) } ?: AlertTone.PhoneDefault,
             vibrate = prefs.getBoolean(KEY_VIBRATE, true),
+            alarmClockDelivery = prefs.getBoolean(KEY_ALARM_CLOCK, true),
         )
     )
     val notifications: StateFlow<NotificationPrefs> = _notifications
@@ -56,9 +72,16 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_REMINDER_ALERTS, value.reminderAlerts)
             .putInt(KEY_REMINDER_LEAD, value.reminderLeadMinutes)
             .putBoolean(KEY_SOUND, value.sound)
+            .putString(KEY_TONE, value.tone.name)
             .putBoolean(KEY_VIBRATE, value.vibrate)
+            .putBoolean(KEY_ALARM_CLOCK, value.alarmClockDelivery)
             .apply()
     }
+
+    /** The notification permission is asked for once, on first launch; after that only from Settings. */
+    var notificationPermissionAsked: Boolean
+        get() = prefs.getBoolean(KEY_PERMISSION_ASKED, false)
+        set(value) = prefs.edit().putBoolean(KEY_PERMISSION_ASKED, value).apply()
 
     // Appearance
     private val _themeMode = MutableStateFlow(
@@ -149,6 +172,9 @@ class SettingsRepository(context: Context) {
         const val KEY_REMINDER_LEAD = "notif_reminder_lead"
         const val KEY_SOUND = "notif_sound"
         const val KEY_VIBRATE = "notif_vibrate"
+        const val KEY_TONE = "notif_tone"
+        const val KEY_ALARM_CLOCK = "notif_alarm_clock"
+        const val KEY_PERMISSION_ASKED = "notif_permission_asked"
         const val KEY_API = "api_key"
         const val KEY_API_LIST = "api_keys"
         const val KEY_API_ACTIVE = "api_key_active"

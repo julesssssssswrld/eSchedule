@@ -412,7 +412,7 @@ private fun ThemeContent(
 
 /** 20dp radio indicator: ring plus a dot that scales in when selected. */
 @Composable
-private fun RadioDot(selected: Boolean) {
+internal fun RadioDot(selected: Boolean) {
     val dot by animateFloatAsState(if (selected) 1f else 0f, tween(180), label = "radioDot")
     val ringColor by animateColorAsState(
         if (selected) AppTheme.colors.primary else AppTheme.colors.placeholder,
@@ -540,40 +540,11 @@ private fun NotificationsContent(
 
         Spacer(Modifier.height(Spacing.lg))
         GroupLabel("Alert style")
-        SettingsCard {
-            ToggleRow(
-                title = "Sound",
-                subtitle = null,
-                checked = prefs.sound,
-                onCheckedChange = { v -> onChange { it.copy(sound = v) } },
-            )
-            ToggleRow(
-                title = "Vibrate",
-                subtitle = null,
-                checked = prefs.vibrate,
-                onCheckedChange = { v -> onChange { it.copy(vibrate = v) } },
-            )
-        }
+        AlertStyleCard(prefs, onChange)
 
         Spacer(Modifier.height(Spacing.lg))
-        EmptyAction(
-            text = "Send a test notification",
-            primary = false,
-            // Full width so it lines up with the cards above instead of hugging the left edge.
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                val shown = Notifier.show(
-                    context = context,
-                    notificationId = 9_999,
-                    kind = Notifier.Kind.Reminder,
-                    title = "Test notification",
-                    text = "This is how your alerts will look and sound.",
-                    sound = prefs.sound,
-                    vibrate = prefs.vibrate,
-                )
-                if (!shown) Toast.makeText(context, "Notifications are turned off", Toast.LENGTH_SHORT).show()
-            },
-        )
+        GroupLabel("Delivery")
+        DeliveryCard(prefs, onChange)
 
         Spacer(Modifier.height(140.dp))
     }
@@ -606,7 +577,7 @@ internal fun SettingsCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ToggleRow(
+internal fun ToggleRow(
     title: String,
     subtitle: String?,
     checked: Boolean,
@@ -647,12 +618,12 @@ private fun ToggleRow(
 }
 
 @Composable
-private fun ChipPicker(
+internal fun <T> ChipPicker(
     title: String,
-    options: List<Int>,
-    selected: Int,
-    label: (Int) -> String,
-    onSelect: (Int) -> Unit,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
 ) {
     Column(modifier = Modifier.padding(bottom = Spacing.md)) {
         Text(

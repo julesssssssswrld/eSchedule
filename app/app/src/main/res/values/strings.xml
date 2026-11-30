@@ -2,4 +2,9 @@
     <string name="app_name">eSchedule</string>
     <string name="widget_today_name">Today\'s schedule</string>
     <string name="widget_today_description">All of today\'s classes in order.</string>
+    <string name="widget_reminders_name">Open reminders</string>
+    <string name="widget_reminders_description">Your open reminders, with a checkbox to tick each one off.</string>
+    <string name="widget_added_today">Schedule widget added to your home screen</string>
+    <string name="widget_added_reminders">Reminders widget added to your home screen</string>
+    <string name="widget_reminder_done">Mark as done</string>
 </resources>

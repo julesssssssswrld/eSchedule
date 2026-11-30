@@ -301,7 +301,7 @@ fun PrivacyContent() {
 fun WidgetsContent() {
     val context = LocalContext.current
     Column(modifier = Modifier.padding(horizontal = ScreenMargin)) {
-        BodyText("Keep your day on your home screen. The widget updates by itself as your classes start and end.")
+        BodyText("Keep your day on your home screen. Widgets update by themselves as classes start and end and reminders come due.")
         Spacer(Modifier.height(Spacing.md))
 
         SettingsCard {
@@ -318,7 +318,28 @@ fun WidgetsContent() {
                 Spacer(Modifier.height(Spacing.md))
                 EmptyAction(
                     text = "Add to home screen",
-                    onClick = { pinWidget(context) },
+                    onClick = { pinWidget(context, WidgetPinner::pinToday) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(Spacing.md))
+        SettingsCard {
+            Column(modifier = Modifier.padding(Spacing.md)) {
+                Text(
+                    text = "Open reminders",
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AppTheme.colors.text,
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                BodyText("What's still open, soonest first, with when each is due. Tick the box to mark one done without opening the app.")
+                Spacer(Modifier.height(Spacing.md))
+                EmptyAction(
+                    text = "Add to home screen",
+                    onClick = { pinWidget(context, WidgetPinner::pinReminders) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -327,7 +348,7 @@ fun WidgetsContent() {
         Spacer(Modifier.height(Spacing.md))
         Text(
             text = "Can't see the button work? Press and hold an empty spot on your home screen, " +
-                "tap Widgets and look for eSchedule. The widget follows your phone's light or dark " +
+                "tap Widgets and look for eSchedule. Widgets follow your phone's light or dark " +
                 "setting.",
             fontSize = 11.sp,
             lineHeight = 16.sp,
@@ -337,8 +358,8 @@ fun WidgetsContent() {
     }
 }
 
-private fun pinWidget(context: Context) {
-    if (WidgetPinner.pinToday(context) == WidgetPinner.Result.Unsupported) {
+private fun pinWidget(context: Context, pin: (Context) -> WidgetPinner.Result) {
+    if (pin(context) == WidgetPinner.Result.Unsupported) {
         Toast.makeText(
             context,
             "Your launcher can't add widgets from here. Press and hold your home screen and pick eSchedule under Widgets.",
