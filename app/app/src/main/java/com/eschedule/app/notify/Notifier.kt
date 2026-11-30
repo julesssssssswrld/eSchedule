@@ -18,6 +18,9 @@ import com.eschedule.app.R
 /** Builds and posts the class / reminder notifications. */
 object Notifier {
 
+    private const val PERMISSION_PREFS = "notification_permission_v2"
+    private const val KEY_PERMISSION_REQUESTED = "requested"
+
     enum class Kind(val id: String, val channelName: String, val channelDescription: String) {
         Class("class", "Class reminders", "A heads-up before a class starts"),
         Reminder("reminder", "Reminder alerts", "When one of your reminders is due"),
@@ -29,6 +32,30 @@ object Notifier {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return false
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    /** Whether Android's notification permission has already been requested by this app. */
+    fun hasRequestedPermission(context: Context): Boolean =
+        context.applicationContext
+            .getSharedPreferences(PERMISSION_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_PERMISSION_REQUESTED, false)
+
+    /** Whether the runtime prompt should be shown instead of sending the user to system settings. */
+    fun shouldRequestPermission(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED &&
+            !hasRequestedPermission(context)
+
+    /** Persist the request before showing the system dialog to prevent repeat prompts on relaunch. */
+    fun markPermissionRequested(context: Context) {
+        context.applicationContext
+            .getSharedPreferences(PERMISSION_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PERMISSION_REQUESTED, true)
+            .apply()
     }
 
     /**
