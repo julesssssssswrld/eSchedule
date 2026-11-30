@@ -113,7 +113,7 @@ fun HomeScreen(
                     } else {
                         EmptyCard(
                             title = "No class right now",
-                            message = if (state.hasAnyClasses) "Enjoy the break — nothing is in session."
+                            message = if (state.hasAnyClasses) "Enjoy the break!"
                             else "Add your classes to see what's on now.",
                             art = EmptyArt.Break,
                         )
