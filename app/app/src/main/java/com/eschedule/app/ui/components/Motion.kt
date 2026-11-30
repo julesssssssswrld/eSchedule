@@ -6,10 +6,18 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import android.os.SystemClock
 import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 
@@ -46,7 +54,7 @@ object Motion {
  */
 @Composable
 fun Modifier.pressScale(interactionSource: InteractionSource, pressedScale: Float = 0.92f): Modifier {
-    val pressed by interactionSource.collectIsPressedAsState()
+    val pressed by interactionSource.collectPressedForFeedback()
     val scale = animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
@@ -56,4 +64,39 @@ fun Modifier.pressScale(interactionSource: InteractionSource, pressedScale: Floa
         scaleX = scale.value
         scaleY = scale.value
     }
+}
+
+/**
+ * Like collectIsPressedAsState, but a press stays "on" for at least [minHoldMillis]. Inside a
+ * scrolling page Compose reports a quick tap's press and release almost together, so without this a
+ * tap barely shows; with it every tap visibly squishes or darkens the button before it springs back.
+ */
+@Composable
+fun InteractionSource.collectPressedForFeedback(minHoldMillis: Long = 140): State<Boolean> {
+    val pressed = remember { mutableStateOf(false) }
+    LaunchedEffect(this) {
+        val active = mutableListOf<PressInteraction.Press>()
+        var pressedAt = 0L
+        var releaseJob: Job? = null
+        interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> {
+                    active += interaction
+                    releaseJob?.cancel()
+                    pressedAt = SystemClock.uptimeMillis()
+                    pressed.value = true
+                }
+                is PressInteraction.Release -> active -= interaction.press
+                is PressInteraction.Cancel -> active -= interaction.press
+            }
+            if (active.isEmpty() && pressed.value && releaseJob?.isActive != true) {
+                val wait = minHoldMillis - (SystemClock.uptimeMillis() - pressedAt)
+                releaseJob = launch {
+                    if (wait > 0) delay(wait)
+                    pressed.value = false
+                }
+            }
+        }
+    }
+    return pressed
 }

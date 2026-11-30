@@ -1,6 +1,7 @@
 package com.eschedule.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,14 +40,15 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.eschedule.app.theme.AppTheme
 import com.eschedule.app.theme.ClassCyan
 import com.eschedule.app.theme.Spacing
-import com.eschedule.app.theme.AppTheme
 import com.eschedule.app.theme.UepYellow
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -308,7 +311,10 @@ fun EmptyState(
     }
 }
 
-/** Pill button used under an [EmptyState]: filled (primary) or outlined. */
+/**
+ * Pill button used under an [EmptyState] and across Settings: filled (primary) or outlined. Pressing
+ * it shrinks it slightly and darkens (filled) or tints (outlined) it, so a tap is felt at once.
+ */
 @Composable
 fun EmptyAction(
     text: String,
@@ -317,19 +323,27 @@ fun EmptyAction(
     primary: Boolean = true,
 ) {
     val shape = RoundedCornerShape(24.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectPressedForFeedback()
+    val colors = AppTheme.colors
+    val fill by animateColorAsState(
+        targetValue = when {
+            primary && pressed -> lerp(colors.primary, Color.Black, 0.28f)
+            primary -> colors.primary
+            pressed -> colors.title.copy(alpha = 0.08f)
+            else -> Color.Transparent
+        },
+        animationSpec = tween(if (pressed) 70 else 160),
+        label = "emptyActionFill",
+    )
     Box(
         modifier = modifier
+            .pressScale(interaction, pressedScale = 0.96f)
             .heightIn(min = 44.dp)
             .clip(shape)
-            .then(
-                if (primary) Modifier.background(AppTheme.colors.primary, shape)
-                else Modifier.border(1.5.dp, AppTheme.colors.title.copy(alpha = 0.5f), shape)
-            )
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            )
+            .background(fill, shape)
+            .then(if (primary) Modifier else Modifier.border(1.5.dp, colors.title.copy(alpha = 0.5f), shape))
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = Spacing.lg),
         contentAlignment = Alignment.Center,
     ) {
