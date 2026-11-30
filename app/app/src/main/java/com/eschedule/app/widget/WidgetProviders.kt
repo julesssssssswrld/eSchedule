@@ -4,7 +4,10 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
+import com.eschedule.app.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,6 +45,20 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
 }
 
 class TodayWidgetProvider : BaseWidgetProvider()
+
+class RemindersWidgetProvider : BaseWidgetProvider()
+
+class WidgetPinSuccessReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val messageRes = intent.getIntExtra(EXTRA_MESSAGE_RES, R.string.widget_added_today)
+        Toast.makeText(context.applicationContext, messageRes, Toast.LENGTH_SHORT).show()
+    }
+
+    companion object {
+        const val ACTION = "com.eschedule.app.WIDGET_PINNED"
+        const val EXTRA_MESSAGE_RES = "widget_pin_message_res"
+    }
+}
 
 /** Fires at the next class start / end (or midnight) so the widgets move on by themselves. */
 class WidgetRefreshReceiver : BroadcastReceiver() {

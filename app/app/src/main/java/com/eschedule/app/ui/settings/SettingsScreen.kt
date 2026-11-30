@@ -2,6 +2,7 @@ package com.eschedule.app.ui.settings
 
 import android.Manifest
 import android.content.Intent
+import android.media.MediaPlayer
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -50,6 +51,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -436,6 +438,7 @@ private fun NotificationsContent(
     onChange: ((NotificationPrefs) -> NotificationPrefs) -> Unit,
 ) {
     val context = LocalContext.current
+    val soundTones = remember(context) { Notifier.notificationTones(context) }
     var allowed by remember { mutableStateOf(Notifier.canPost(context)) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         allowed = Notifier.canPost(context)
@@ -540,10 +543,17 @@ private fun NotificationsContent(
         SettingsCard {
             ToggleRow(
                 title = "Sound",
-                subtitle = null,
+                subtitle = "Choose a notification tone",
                 checked = prefs.sound,
                 onCheckedChange = { v -> onChange { it.copy(sound = v) } },
             )
+            if (prefs.sound && soundTones.isNotEmpty()) {
+                SoundTonePicker(
+                    tones = soundTones,
+                    selectedUri = prefs.soundToneUri ?: soundTones.first().uri,
+                    onSelect = { uri -> onChange { it.copy(soundToneUri = uri) } },
+                )
+            }
             ToggleRow(
                 title = "Vibrate",
                 subtitle = null,
@@ -551,26 +561,6 @@ private fun NotificationsContent(
                 onCheckedChange = { v -> onChange { it.copy(vibrate = v) } },
             )
         }
-
-        Spacer(Modifier.height(Spacing.lg))
-        EmptyAction(
-            text = "Send a test notification",
-            primary = false,
-            // Full width so it lines up with the cards above instead of hugging the left edge.
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                val shown = Notifier.show(
-                    context = context,
-                    notificationId = 9_999,
-                    kind = Notifier.Kind.Reminder,
-                    title = "Test notification",
-                    text = "This is how your alerts will look and sound.",
-                    sound = prefs.sound,
-                    vibrate = prefs.vibrate,
-                )
-                if (!shown) Toast.makeText(context, "Notifications are turned off", Toast.LENGTH_SHORT).show()
-            },
-        )
 
         Spacer(Modifier.height(140.dp))
     }
@@ -668,6 +658,72 @@ private fun ChipPicker(
         ) {
             options.forEach { option ->
                 FilterChip(label = label(option), selected = option == selected, onClick = { onSelect(option) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoundTonePicker(
+    tones: List<Notifier.SoundTone>,
+    selectedUri: String,
+    onSelect: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val previewPlayer = remember { mutableStateOf<MediaPlayer?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            previewPlayer.value?.let { player ->
+                if (player.isPlaying) player.stop()
+                player.release()
+            }
+        }
+    }
+
+    Column(modifier = Modifier.padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.md)) {
+        Text(
+            text = "Tap a tone to preview",
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            color = FigmaTextMuted,
+        )
+        tones.forEach { tone ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {
+                            previewPlayer.value?.let { player ->
+                                if (player.isPlaying) player.stop()
+                                player.release()
+                            }
+                            val player = MediaPlayer.create(context, tone.resourceId)
+                            if (player == null) {
+                                Toast.makeText(context, "Sound preview is unavailable", Toast.LENGTH_SHORT).show()
+                            } else {
+                                previewPlayer.value = player
+                                player.setOnCompletionListener {
+                                    it.release()
+                                    if (previewPlayer.value === it) previewPlayer.value = null
+                                }
+                                player.start()
+                            }
+                            onSelect(tone.uri)
+                        },
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioDot(selected = tone.uri == selectedUri)
+                Spacer(Modifier.width(Spacing.sm))
+                Text(
+                    text = tone.label,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = AppTheme.colors.text,
+                )
             }
         }
     }

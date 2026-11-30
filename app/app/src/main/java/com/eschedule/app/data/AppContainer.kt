@@ -1,6 +1,7 @@
 package com.eschedule.app.data
 
 import android.content.Context
+import android.util.Log
 import com.eschedule.app.data.local.AppDatabase
 import com.eschedule.app.data.scan.GeminiClient
 import com.eschedule.app.data.scan.GeminiScheduleScanner
@@ -57,7 +58,11 @@ class AppContainer(context: Context) {
             ) { classes, reminders, prefs, _ -> Triple(classes, reminders, prefs) }
                 .debounce(300)
                 .collect { (classes, reminders, prefs) ->
-                    runCatching { notificationScheduler.reschedule(classes, reminders, prefs) }
+                    try {
+                        notificationScheduler.reschedule(classes, reminders, prefs)
+                    } catch (error: SecurityException) {
+                        Log.e(TAG, "Android rejected notification alarm scheduling", error)
+                    }
                     // The home-screen widgets show the same classes, so they are redrawn together.
                     runCatching { WidgetUpdater.update(appContext) }
                 }
@@ -76,6 +81,10 @@ class AppContainer(context: Context) {
     suspend fun resetAll() {
         withContext(Dispatchers.IO) { database.clearAllTables() }
         settings.reset()
+    }
+
+    private companion object {
+        const val TAG = "AppContainer"
     }
 }
 

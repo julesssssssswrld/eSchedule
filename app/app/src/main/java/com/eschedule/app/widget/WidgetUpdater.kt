@@ -11,8 +11,10 @@ import androidx.core.content.ContextCompat
 import com.eschedule.app.EScheduleApp
 import com.eschedule.app.MainActivity
 import com.eschedule.app.R
+import com.eschedule.app.data.model.Reminder
 import com.eschedule.app.data.model.SchoolClass
 import com.eschedule.app.ui.display
+import com.eschedule.app.ui.relativeDay
 import kotlinx.coroutines.flow.first
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -31,25 +33,32 @@ object WidgetUpdater {
         val app = context.applicationContext
         val manager = AppWidgetManager.getInstance(app)
         val todayIds = manager.getAppWidgetIds(ComponentName(app, TodayWidgetProvider::class.java))
+        val reminderIds = manager.getAppWidgetIds(ComponentName(app, RemindersWidgetProvider::class.java))
 
-        if (todayIds.isEmpty()) {
+        if (todayIds.isEmpty() && reminderIds.isEmpty()) {
             cancelRefresh(app)
             return
         }
 
-        val classes = (app as EScheduleApp).container.classRepository.classes.first()
+        val container = (app as EScheduleApp).container
+        val classes = if (todayIds.isNotEmpty()) container.classRepository.classes.first() else emptyList()
+        val reminders = if (reminderIds.isNotEmpty()) container.reminderRepository.active.first() else emptyList()
         val now = LocalDateTime.now()
 
         todayIds.forEach { id ->
             val rows = rowsFor(manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0))
             manager.updateAppWidget(id, todayViews(app, classes, now, rows))
         }
+        reminderIds.forEach { id ->
+            val rows = rowsFor(manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0))
+            manager.updateAppWidget(id, remindersViews(app, reminders, now, rows))
+        }
         scheduleRefresh(app, classes, now)
     }
 
     // ── Today ────────────────────────────────────────────────────────────────
 
-    /** How many class rows fit in a widget of [minHeightDp] (header and "+N more" line reserved). */
+    /** How many rows fit in a widget of [minHeightDp] (header and "+N more" line reserved). */
     private fun rowsFor(minHeightDp: Int): Int =
         if (minHeightDp <= 0) DEFAULT_ROWS else ((minHeightDp - 66) / 34).coerceIn(1, MAX_ROWS)
 
@@ -102,6 +111,51 @@ object WidgetUpdater {
             row.setTextColor(R.id.row_time, accent)
             row.setTextColor(R.id.row_title, accent)
         }
+        return row
+    }
+
+    // ── Reminders ────────────────────────────────────────────────────────────
+
+    private fun remindersViews(
+        context: Context,
+        reminders: List<Reminder>,
+        now: LocalDateTime,
+        maxRows: Int,
+    ): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_reminders)
+        views.setTextViewText(R.id.reminders_title, "Reminders")
+        views.setTextViewText(R.id.reminders_date, now.toLocalDate().format(headerDate))
+        views.removeAllViews(R.id.reminder_rows)
+
+        if (reminders.isEmpty()) {
+            views.setViewVisibility(R.id.reminder_rows, android.view.View.GONE)
+            views.setViewVisibility(R.id.reminders_more, android.view.View.GONE)
+            views.setViewVisibility(R.id.reminders_empty, android.view.View.VISIBLE)
+            views.setTextViewText(R.id.reminders_empty, "No open reminders")
+        } else {
+            views.setViewVisibility(R.id.reminder_rows, android.view.View.VISIBLE)
+            views.setViewVisibility(R.id.reminders_empty, android.view.View.GONE)
+            reminders.take(maxRows).forEach { reminder ->
+                views.addView(R.id.reminder_rows, reminderRowViews(context, reminder, now))
+            }
+            val hidden = reminders.size - maxRows
+            if (hidden > 0) {
+                views.setTextViewText(R.id.reminders_more, "+$hidden more")
+                views.setViewVisibility(R.id.reminders_more, android.view.View.VISIBLE)
+            } else {
+                views.setViewVisibility(R.id.reminders_more, android.view.View.GONE)
+            }
+        }
+        views.setOnClickPendingIntent(R.id.reminders_root, openAppIntent(context))
+        return views
+    }
+
+    private fun reminderRowViews(context: Context, reminder: Reminder, now: LocalDateTime): RemoteViews {
+        val row = RemoteViews(context.packageName, R.layout.widget_reminder_row)
+        val dueDay = if (reminder.isOverdue(now)) "Overdue" else relativeDay(reminder.date, now.toLocalDate())
+        val dueText = reminder.time?.let { "$dueDay · ${it.display()}" } ?: dueDay
+        row.setTextViewText(R.id.reminder_row_title, reminder.title)
+        row.setTextViewText(R.id.reminder_row_due, dueText)
         return row
     }
 

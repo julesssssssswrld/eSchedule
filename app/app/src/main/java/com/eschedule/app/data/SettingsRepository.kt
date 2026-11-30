@@ -27,6 +27,7 @@ data class NotificationPrefs(
     val reminderLeadMinutes: Int = 0,
     val sound: Boolean = true,
     val vibrate: Boolean = true,
+    val soundToneUri: String? = null,
 )
 
 /** Small key-value settings (SharedPreferences), exposed as flows the UI can collect. */
@@ -43,6 +44,7 @@ class SettingsRepository(context: Context) {
             reminderLeadMinutes = prefs.getInt(KEY_REMINDER_LEAD, 0).coerceIn(0, 60),
             sound = prefs.getBoolean(KEY_SOUND, true),
             vibrate = prefs.getBoolean(KEY_VIBRATE, true),
+            soundToneUri = prefs.getString(KEY_SOUND_TONE, null),
         )
     )
     val notifications: StateFlow<NotificationPrefs> = _notifications
@@ -57,6 +59,7 @@ class SettingsRepository(context: Context) {
             .putInt(KEY_REMINDER_LEAD, value.reminderLeadMinutes)
             .putBoolean(KEY_SOUND, value.sound)
             .putBoolean(KEY_VIBRATE, value.vibrate)
+            .putString(KEY_SOUND_TONE, value.soundToneUri)
             .apply()
     }
 
@@ -149,6 +152,7 @@ class SettingsRepository(context: Context) {
         const val KEY_REMINDER_LEAD = "notif_reminder_lead"
         const val KEY_SOUND = "notif_sound"
         const val KEY_VIBRATE = "notif_vibrate"
+        const val KEY_SOUND_TONE = "notif_sound_tone_asset"
         const val KEY_API = "api_key"
         const val KEY_API_LIST = "api_keys"
         const val KEY_API_ACTIVE = "api_key_active"

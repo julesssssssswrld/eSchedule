@@ -301,7 +301,7 @@ fun PrivacyContent() {
 fun WidgetsContent() {
     val context = LocalContext.current
     Column(modifier = Modifier.padding(horizontal = ScreenMargin)) {
-        BodyText("Keep your day on your home screen. The widget updates by itself as your classes start and end.")
+        BodyText("Keep your classes and reminders on your home screen. Widgets update as your schedule changes.")
         Spacer(Modifier.height(Spacing.md))
 
         SettingsCard {
@@ -318,27 +318,41 @@ fun WidgetsContent() {
                 Spacer(Modifier.height(Spacing.md))
                 EmptyAction(
                     text = "Add to home screen",
-                    onClick = { pinWidget(context) },
+                    onClick = { pinWidget(context) { WidgetPinner.pinToday(context) } },
                     modifier = Modifier.fillMaxWidth(),
+                    pressFeedback = true,
                 )
             }
         }
 
         Spacer(Modifier.height(Spacing.md))
-        Text(
-            text = "Can't see the button work? Press and hold an empty spot on your home screen, " +
-                "tap Widgets and look for eSchedule. The widget follows your phone's light or dark " +
-                "setting.",
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
-            color = FigmaTextMuted,
-        )
+        SettingsCard {
+            Column(modifier = Modifier.padding(Spacing.md)) {
+                Text(
+                    text = "Upcoming reminders",
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AppTheme.colors.text,
+                )
+                Spacer(Modifier.height(Spacing.xs))
+                BodyText("See your open reminders and when they are due.")
+                Spacer(Modifier.height(Spacing.md))
+                EmptyAction(
+                    text = "Add to home screen",
+                    onClick = { pinWidget(context) { WidgetPinner.pinReminders(context) } },
+                    modifier = Modifier.fillMaxWidth(),
+                    pressFeedback = true,
+                )
+            }
+        }
+
         Spacer(Modifier.height(BottomClearance))
     }
 }
 
-private fun pinWidget(context: Context) {
-    if (WidgetPinner.pinToday(context) == WidgetPinner.Result.Unsupported) {
+private fun pinWidget(context: Context, request: () -> WidgetPinner.Result) {
+    if (request() == WidgetPinner.Result.Unsupported) {
         Toast.makeText(
             context,
             "Your launcher can't add widgets from here. Press and hold your home screen and pick eSchedule under Widgets.",

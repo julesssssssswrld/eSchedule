@@ -2,4 +2,8 @@
     <string name="app_name">eSchedule</string>
     <string name="widget_today_name">Today\'s schedule</string>
     <string name="widget_today_description">All of today\'s classes in order.</string>
+    <string name="widget_reminders_name">Open reminders</string>
+    <string name="widget_reminders_description">Your open reminders and when they are due.</string>
+    <string name="widget_added_today">Class schedule widget added to your home screen.</string>
+    <string name="widget_added_reminders">Reminder widget added to your home screen.</string>
 </resources>

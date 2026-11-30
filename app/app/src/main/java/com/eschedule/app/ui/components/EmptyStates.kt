@@ -1,15 +1,18 @@
 package com.eschedule.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -315,19 +319,35 @@ fun EmptyAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     primary: Boolean = true,
+    pressFeedback: Boolean = false,
 ) {
     val shape = RoundedCornerShape(24.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val primaryColor = AppTheme.colors.primary
+    val pressedColor = Color(
+        red = primaryColor.red * 0.72f,
+        green = primaryColor.green * 0.72f,
+        blue = primaryColor.blue * 0.72f,
+        alpha = primaryColor.alpha,
+    )
+    val backgroundColor by animateColorAsState(
+        targetValue = if (primary && pressFeedback && pressed) pressedColor else primaryColor,
+        animationSpec = tween(70),
+        label = "emptyActionBackground",
+    )
     Box(
         modifier = modifier
+            .then(if (pressFeedback) Modifier.pressScale(interaction, pressedScale = 0.96f) else Modifier)
             .heightIn(min = 44.dp)
             .clip(shape)
             .then(
-                if (primary) Modifier.background(AppTheme.colors.primary, shape)
+                if (primary) Modifier.background(backgroundColor, shape)
                 else Modifier.border(1.5.dp, AppTheme.colors.title.copy(alpha = 0.5f), shape)
             )
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
+                interactionSource = interaction,
+                indication = if (pressFeedback) LocalIndication.current else null,
                 onClick = onClick,
             )
             .padding(horizontal = Spacing.lg),
