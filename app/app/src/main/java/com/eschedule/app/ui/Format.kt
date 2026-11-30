@@ -69,6 +69,16 @@ fun Reminder.dueLabel(today: LocalDate): String = when {
     else -> date.format(numericDateFormat)
 }
 
+/**
+ * The reminders widget's second line: "Today, 3:00 PM", "Tomorrow", "Mon, Dec 1, 9:00 AM", with
+ * "Overdue · " in front once it is past due.
+ */
+fun Reminder.dueDetail(now: LocalDateTime): String {
+    val day = relativeDay(date, now.toLocalDate())
+    val due = time?.let { "$day, ${it.display()}" } ?: day
+    return if (isOverdue(now)) "Overdue · $due" else due
+}
+
 /** Completed rows show when the reminder was finished (falls back to its due date). */
 fun Reminder.completedLabel(): String =
     (completedAt?.atZone(ZoneId.systemDefault())?.toLocalDate() ?: date).format(numericDateFormat)

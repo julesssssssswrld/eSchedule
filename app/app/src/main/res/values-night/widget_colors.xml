@@ -7,4 +7,8 @@
     <color name="widget_muted">#99ECEEF2</color>
     <color name="widget_accent_text">#FFA6C0F7</color>
     <color name="widget_accent_soft">#334C7BD0</color>
+    <color name="widget_check">#FF4C7BD0</color>
+    <color name="widget_check_outline">#4DECEEF2</color>
+    <color name="widget_tile">#FF252A34</color>
+    <color name="widget_overdue">#FFF28B82</color>
 </resources>

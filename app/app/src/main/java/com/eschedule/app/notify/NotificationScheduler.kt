@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.util.Log
+import com.eschedule.app.MainActivity
 import com.eschedule.app.data.NotificationPrefs
 import com.eschedule.app.data.model.Reminder
 import com.eschedule.app.data.model.SchoolClass
@@ -23,6 +25,9 @@ import java.time.ZoneId
  * next alarm for every class (its next meeting) and every open reminder. It is re-run whenever the
  * data or the settings change, after an alarm fires, and when the app starts (which also covers
  * reboots, app updates and clock changes).
+ *
+ * Delivery: alarm-clock alarms by default (never deferred by Doze or battery savers), otherwise
+ * exact "allow while idle" alarms, and inexact ones only when the system refuses exact alarms.
  */
 class NotificationScheduler(private val context: Context) {
 
@@ -35,8 +40,6 @@ class NotificationScheduler(private val context: Context) {
         val triggerAt: LocalDateTime,
         val title: String,
         val text: String,
-        val sound: Boolean,
-        val vibrate: Boolean,
         /** Set for a reminder alerting late; the receiver records it as announced when it fires. */
         val lateKey: String? = null,
         /** Empty for an item's main alarm; [SLOT_DUE] for a reminder's second alert at its due time. */
@@ -51,6 +54,7 @@ class NotificationScheduler(private val context: Context) {
         prefs: NotificationPrefs,
         now: LocalDateTime = LocalDateTime.now(),
     ): Unit = synchronized(lock) {
+        Notifier.syncChannels(context, prefs)
         cancelPrevious()
 
         val lateAlerted = store.getStringSet(KEY_LATE_ALERTED, emptySet()).orEmpty().toSet()
@@ -66,7 +70,7 @@ class NotificationScheduler(private val context: Context) {
             }
         }
 
-        planned.forEach { schedule(it) }
+        planned.forEach { schedule(it, prefs.alarmClockDelivery) }
         store.edit()
             .putStringSet(KEY_PLANNED, planned.map { it.key }.toSet())
             // Forget reminders that are no longer inside their late window (due, done or deleted).
@@ -95,7 +99,7 @@ class NotificationScheduler(private val context: Context) {
                 append(" · ${cls.startTime.display()}")
                 if (cls.location.isNotBlank()) append(" · ${cls.location}")
             }
-            return Planned(Notifier.Kind.Class, cls.id, trigger, cls.title, text, prefs.sound, prefs.vibrate)
+            return Planned(Notifier.Kind.Class, cls.id, trigger, cls.title, text)
         }
         return null
     }
@@ -137,19 +141,13 @@ class NotificationScheduler(private val context: Context) {
             if (trigger != null) {
                 val day = relativeDay(reminder.date, trigger.toLocalDate())
                 val text = "Due $day" + (reminder.time?.let { ", ${it.display()}" } ?: "")
-                alarms += Planned(
-                    Notifier.Kind.Reminder, reminder.id, trigger, reminder.title, text,
-                    prefs.sound, prefs.vibrate, lateKey,
-                )
+                alarms += Planned(Notifier.Kind.Reminder, reminder.id, trigger, reminder.title, text, lateKey)
             }
         }
 
         // 2. The alert when it's actually due.
         val dueText = if (reminder.time != null) "Due now" else "Due today"
-        alarms += Planned(
-            Notifier.Kind.Reminder, reminder.id, due, reminder.title, dueText,
-            prefs.sound, prefs.vibrate, slot = SLOT_DUE,
-        )
+        alarms += Planned(Notifier.Kind.Reminder, reminder.id, due, reminder.title, dueText, slot = SLOT_DUE)
         return alarms
     }
 
@@ -166,14 +164,13 @@ class NotificationScheduler(private val context: Context) {
             .setData(Uri.parse("eschedule://alarm/$path"))
     }
 
-    private fun schedule(planned: Planned) {
+    private fun schedule(planned: Planned, alarmClock: Boolean) {
+        // Sound and vibration aren't baked in: the receiver uses the settings current when it fires.
         val intent = intentFor(planned.kind, planned.id, planned.slot).apply {
             putExtra(AlarmReceiver.EXTRA_KIND, planned.kind.id)
             putExtra(AlarmReceiver.EXTRA_ID, planned.id)
             putExtra(AlarmReceiver.EXTRA_TITLE, planned.title)
             putExtra(AlarmReceiver.EXTRA_TEXT, planned.text)
-            putExtra(AlarmReceiver.EXTRA_SOUND, planned.sound)
-            putExtra(AlarmReceiver.EXTRA_VIBRATE, planned.vibrate)
             planned.lateKey?.let { putExtra(AlarmReceiver.EXTRA_LATE_KEY, it) }
         }
         val pending = PendingIntent.getBroadcast(
@@ -181,15 +178,31 @@ class NotificationScheduler(private val context: Context) {
         )
         val triggerMillis = planned.triggerAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-        val exactAllowed = Build.VERSION.SDK_INT < 31 || alarmManager.canScheduleExactAlarms()
-        val exactResult = if (exactAllowed) {
-            runCatching { alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pending) }
-        } else {
-            null
-        }
-        if (exactResult == null || exactResult.isFailure) {
+        if (!setExact(triggerMillis, pending, alarmClock)) {
             // Exact alarms not permitted: the system may deliver this a few minutes late.
+            Log.w(TAG, "Exact alarms not allowed; ${planned.key} may arrive late")
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pending)
+        }
+    }
+
+    /**
+     * Sets an on-the-minute alarm; false when the system doesn't allow it. An alarm-clock alarm is
+     * the strongest kind Android has: it fires on time in Doze and wakes the app even when battery
+     * savers restrict it.
+     */
+    private fun setExact(triggerMillis: Long, pending: PendingIntent, alarmClock: Boolean): Boolean {
+        if (!canScheduleExact(context)) return false
+        return try {
+            if (alarmClock) {
+                val info = AlarmManager.AlarmClockInfo(triggerMillis, MainActivity.openIntent(context))
+                alarmManager.setAlarmClock(info, pending)
+            } else {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pending)
+            }
+            true
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Exact alarm refused", e)
+            false
         }
     }
 
@@ -210,13 +223,19 @@ class NotificationScheduler(private val context: Context) {
         store.edit().remove(KEY_PLANNED).apply()
     }
 
-    private companion object {
-        const val KEY_PLANNED = "planned"
-        const val KEY_LATE_ALERTED = "late_alerted"
-        const val LATE_ALERT_DELAY_SECONDS = 5L
-        const val SLOT_DUE = "due"
+    companion object {
+        private const val TAG = "NotificationScheduler"
+        private const val KEY_PLANNED = "planned"
+        private const val KEY_LATE_ALERTED = "late_alerted"
+        private const val LATE_ALERT_DELAY_SECONDS = 5L
+        private const val SLOT_DUE = "due"
 
         /** The receiver and the re-plan run on different threads and both edit [KEY_LATE_ALERTED]. */
-        val lock = Any()
+        private val lock = Any()
+
+        /** Alerts can fire on the minute. Always true before Android 12 and with USE_EXACT_ALARM (13+). */
+        fun canScheduleExact(context: Context): Boolean =
+            Build.VERSION.SDK_INT < 31 ||
+                context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
     }
 }
