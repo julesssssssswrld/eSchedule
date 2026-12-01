@@ -27,6 +27,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,6 +96,8 @@ fun AppScaffold(
 
     var currentTab by remember { mutableStateOf<TabRoute>(TabRoute.Home) }
     var captureRequested by remember { mutableStateOf(false) }
+    // "Not now" on the Dashboard's notifications-off banner lasts until the app is next opened.
+    var notificationBannerDismissed by rememberSaveable { mutableStateOf(false) }
 
     // Scan flow state
     var isScanning by remember { mutableStateOf(false) }
@@ -228,6 +231,8 @@ fun AppScaffold(
                             onSeeAllReminders = { currentTab = TabRoute.Reminders },
                             onAddClass = { showAddClass = true },
                             onScan = { currentTab = TabRoute.Scan },
+                            notificationBannerDismissed = notificationBannerDismissed,
+                            onDismissNotificationBanner = { notificationBannerDismissed = true },
                         )
                         TabRoute.Classes -> ClassesScreen(
                             blocks = weekBlocks,

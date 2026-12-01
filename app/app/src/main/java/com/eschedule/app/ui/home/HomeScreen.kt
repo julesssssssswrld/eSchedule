@@ -59,6 +59,8 @@ fun HomeScreen(
     onSeeAllReminders: () -> Unit,
     onAddClass: () -> Unit,
     onScan: () -> Unit,
+    notificationBannerDismissed: Boolean,
+    onDismissNotificationBanner: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Rows only animate in once the first data has been shown (not on every tab visit).
@@ -77,6 +79,12 @@ fun HomeScreen(
             PageTitle(title = "Dashboard")
 
             if (!state.loaded) return@Column
+
+            NotificationsOffBanner(
+                dismissed = notificationBannerDismissed,
+                onDismiss = onDismissNotificationBanner,
+                modifier = Modifier.padding(horizontal = ScreenMargin),
+            )
 
             if (state.isBlank) {
                 EmptyState(
