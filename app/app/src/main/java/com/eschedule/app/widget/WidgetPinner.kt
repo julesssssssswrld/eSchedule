@@ -25,6 +25,13 @@ object WidgetPinner {
     fun pinReminders(context: Context): Result =
         pin(context, RemindersWidgetProvider::class.java, R.string.widget_added_reminders)
 
+    /** How many eSchedule widgets are on the home screen(s) right now. */
+    fun widgetCount(context: Context): Int {
+        val manager = AppWidgetManager.getInstance(context)
+        return listOf(TodayWidgetProvider::class.java, RemindersWidgetProvider::class.java)
+            .sumOf { manager.getAppWidgetIds(ComponentName(context, it)).size }
+    }
+
     private fun pin(context: Context, provider: Class<*>, @StringRes addedMessage: Int): Result {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return Result.Unsupported
         val manager = AppWidgetManager.getInstance(context)
