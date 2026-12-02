@@ -65,6 +65,8 @@ import com.eschedule.app.ui.reminders.AddReminderSheet
 import com.eschedule.app.ui.reminders.RemindersScreen
 import com.eschedule.app.ui.reminders.ViewReminderSheet
 import com.eschedule.app.ui.scan.ReviewScanScreen
+import com.eschedule.app.ui.scan.ScanControls
+import com.eschedule.app.ui.scan.ScanControlsState
 import com.eschedule.app.ui.scan.ScanScreen
 import com.eschedule.app.ui.settings.SettingsScreen
 import kotlinx.coroutines.launch
@@ -190,6 +192,8 @@ fun AppScaffold(
         }
     }
 
+    val scanControls = remember { ScanControlsState() }
+
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = AppTheme.colors.background,
@@ -245,6 +249,7 @@ fun AppScaffold(
                             onImageCaptured = { jpeg, rotation -> runScan(jpeg, rotation) },
                             frozenFrame = frozenFrame,
                             scanStage = scanStage,
+                            controls = scanControls,
                         )
                         TabRoute.Reminders -> RemindersScreen(
                             state = remindersState,
@@ -284,6 +289,19 @@ fun AppScaffold(
                             else showAddClass = true
                         },
                     )
+                }
+
+                // The Scan tab's camera buttons live here for the same reason: outside the tab
+                // transition they never scale or slide with it, they only fade in and out.
+                AnimatedVisibility(
+                    visible = currentTab == TabRoute.Scan,
+                    enter = fadeIn(Motion.enter(220, delayMillis = 70)),
+                    exit = fadeOut(Motion.exit(90)),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 104.dp),
+                ) {
+                    ScanControls(state = scanControls)
                 }
             }
         }

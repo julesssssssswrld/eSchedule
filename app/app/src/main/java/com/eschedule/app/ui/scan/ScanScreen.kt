@@ -59,6 +59,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -104,6 +106,21 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+/**
+ * What the floating camera buttons (flashlight, flip, gallery) need to know and do. [ScanScreen] fills
+ * it in; the buttons themselves are drawn by [ScanControls] from the app scaffold, outside the tab
+ * transition, so they stay perfectly still while screens change (like the "+" on other tabs).
+ */
+@Stable
+class ScanControlsState {
+    var hasPermission by mutableStateOf(false)
+    var canFlip by mutableStateOf(false)
+    var torchOn by mutableStateOf(false)
+    var onTorch: () -> Unit = {}
+    var onFlip: () -> Unit = {}
+    var onPick: () -> Unit = {}
+}
+
 @Composable
 fun ScanScreen(
     captureRequested: Boolean = false,
@@ -115,6 +132,8 @@ fun ScanScreen(
     frozenFrame: ImageBitmap? = null,
     /** Non-null while a scan is running: dims the preview and says what is happening. */
     scanStage: ScanStage? = null,
+    /** Filled in here, drawn by [ScanControls] outside the tab transition. */
+    controls: ScanControlsState = remember { ScanControlsState() },
     modifier: Modifier = Modifier,
 ) {
     val context        = LocalContext.current
@@ -191,6 +210,31 @@ fun ScanScreen(
     val currentSelector = cameraSelectors[selectorIndex]
 
     LaunchedEffect(currentSelector) { torchEnabled = false }
+
+    // Hand the floating buttons their state and actions.
+    SideEffect {
+        controls.hasPermission = hasPermission
+        controls.canFlip = hasPermission && cameraSelectors.size > 1
+        controls.torchOn = torchEnabled
+        controls.onTorch = {
+            torchEnabled = !torchEnabled
+            activeCamera?.cameraControl?.enableTorch(torchEnabled)
+        }
+        controls.onFlip = { selectorIndex = (selectorIndex + 1) % cameraSelectors.size }
+        controls.onPick = {
+            // Picking a file needs no camera permission, so this works without it.
+            if (scanStage == null && !loadingPicked) {
+                pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+        }
+    }
+    DisposableEffect(controls) {
+        onDispose {
+            controls.onTorch = {}
+            controls.onFlip = {}
+            controls.onPick = {}
+        }
+    }
 
     // ── Shutter trigger ───────────────────────────────────────────────────────
     LaunchedEffect(captureRequested) {
@@ -376,54 +420,58 @@ fun ScanScreen(
                     .fillMaxWidth(),
             )
         }
+    }
+}
 
-        // ── Floating overlay buttons: 50 × 50 at x 336, camera flip y 661, flash y 721 ──
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = Spacing.lg, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.End,
-        ) {
-            if (hasPermission && cameraSelectors.size > 1) {
+/**
+ * The floating camera buttons, one line just above the bottom nav: a pill with the flashlight and
+ * camera flip on the left, the gallery picker on the right. Place it at the bottom of the screen,
+ * outside the tab transition.
+ */
+@Composable
+fun ScanControls(state: ScanControlsState, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.lg),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        if (state.hasPermission) {
+            val torchTint by animateColorAsState(
+                targetValue = if (state.torchOn) TorchActiveColor else Color.White,
+                animationSpec = tween(150),
+                label = "torchTint",
+            )
+            Row(
+                modifier = Modifier
+                    .background(AppTheme.colors.controlFill, CircleShape)
+                    .clip(CircleShape),
+            ) {
                 CameraOverlayButton(
-                    glyph = R.drawable.ic_scan_flip_glyph,
-                    description = "Switch camera",
-                    tint = Color.White,
-                    onClick = { selectorIndex = (selectorIndex + 1) % cameraSelectors.size },
+                    glyph = R.drawable.ic_scan_flash_glyph,
+                    description = "Toggle flashlight",
+                    tint = torchTint,
+                    filled = false,
+                    onClick = { state.onTorch() },
                 )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Picking a file needs no camera permission, so this stays available without it.
-                CameraOverlayButton(
-                    glyph = R.drawable.ic_scan_gallery_glyph,
-                    description = "Choose a picture from your gallery",
-                    tint = Color.White,
-                    onClick = {
-                        if (scanStage == null && !loadingPicked) {
-                            pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }
-                    },
-                )
-                if (hasPermission) {
-                    val torchTint by animateColorAsState(
-                        targetValue = if (torchEnabled) TorchActiveColor else Color.White,
-                        animationSpec = tween(150),
-                        label = "torchTint",
-                    )
+                if (state.canFlip) {
                     CameraOverlayButton(
-                        glyph = R.drawable.ic_scan_flash_glyph,
-                        description = "Toggle flashlight",
-                        tint = torchTint,
-                        onClick = {
-                            torchEnabled = !torchEnabled
-                            activeCamera?.cameraControl?.enableTorch(torchEnabled)
-                        },
+                        glyph = R.drawable.ic_scan_flip_glyph,
+                        description = "Switch camera",
+                        tint = Color.White,
+                        filled = false,
+                        onClick = { state.onFlip() },
                     )
                 }
             }
         }
+        Spacer(Modifier.weight(1f))
+        CameraOverlayButton(
+            glyph = R.drawable.ic_scan_gallery_glyph,
+            description = "Choose a picture from your gallery",
+            tint = Color.White,
+            onClick = { state.onPick() },
+        )
     }
 }
 
@@ -518,11 +566,14 @@ private fun CameraOverlayButton(
     description: String,
     tint: Color,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** False when the button sits inside a pill that already supplies the background. */
+    filled: Boolean = true,
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(56.dp)
-            .background(AppTheme.colors.controlFill, CircleShape)
+            .then(if (filled) Modifier.background(AppTheme.colors.controlFill, CircleShape) else Modifier)
             .clip(CircleShape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
