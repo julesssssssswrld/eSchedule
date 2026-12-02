@@ -107,7 +107,9 @@ class ClassesViewModel(private val repository: ClassRepository) : ViewModel() {
                 ClassBlock(
                     id = "${cls.id}_$dayIndex",
                     classId = cls.id,
-                    subjectCode = cls.code,
+                    // The grid shows only what comes before " - " ("CS101 - Intro to Computing" -> "CS101");
+                    // a hyphen inside a code ("CS-101") has no spaces around it, so it is kept.
+                    subjectCode = cls.code.split(Regex("\\s[-–—]\\s"), limit = 2).first().trim().ifEmpty { cls.code },
                     dayIndex = dayIndex,
                     startHour = start,
                     durationHours = end - start,
