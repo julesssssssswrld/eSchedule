@@ -78,10 +78,17 @@ class SettingsRepository(context: Context) {
             .apply()
     }
 
-    /** The notification permission is asked for once, on first launch; after that only from Settings. */
-    var notificationPermissionAsked: Boolean
-        get() = prefs.getBoolean(KEY_PERMISSION_ASKED, false)
-        set(value) = prefs.edit().putBoolean(KEY_PERMISSION_ASKED, value).apply()
+    /**
+     * Whether the first-run walkthrough has been seen. The walkthrough is also where the notification
+     * permission is asked for, once; after that it's only offered from Settings.
+     */
+    private val _onboardingDone = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_DONE, false))
+    val onboardingDone: StateFlow<Boolean> = _onboardingDone
+
+    fun completeOnboarding() {
+        _onboardingDone.value = true
+        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()
+    }
 
     // Appearance
     private val _themeMode = MutableStateFlow(
@@ -158,7 +165,8 @@ class SettingsRepository(context: Context) {
 
     /** Back to factory defaults: forgets every saved setting and the API key. */
     fun reset() {
-        prefs.edit().clear().apply()
+        // The walkthrough isn't a setting: wiping your data shouldn't make you sit through it again.
+        prefs.edit().clear().putBoolean(KEY_ONBOARDING_DONE, _onboardingDone.value).apply()
         _notifications.value = NotificationPrefs()
         _themeMode.value = ThemeMode.Light
         _apiKeys.value = emptyList()
@@ -174,7 +182,7 @@ class SettingsRepository(context: Context) {
         const val KEY_VIBRATE = "notif_vibrate"
         const val KEY_TONE = "notif_tone"
         const val KEY_ALARM_CLOCK = "notif_alarm_clock"
-        const val KEY_PERMISSION_ASKED = "notif_permission_asked"
+        const val KEY_ONBOARDING_DONE = "onboarding_done"
         const val KEY_API = "api_key"
         const val KEY_API_LIST = "api_keys"
         const val KEY_API_ACTIVE = "api_key_active"

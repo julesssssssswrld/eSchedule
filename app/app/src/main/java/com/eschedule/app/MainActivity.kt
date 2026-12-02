@@ -1,41 +1,33 @@
 package com.eschedule.app
 
-import android.Manifest
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.eschedule.app.data.SettingsRepository
 import com.eschedule.app.data.ThemeMode
 import com.eschedule.app.theme.EScheduleTheme
 import com.eschedule.app.ui.AppScaffold
+import com.eschedule.app.ui.onboarding.OnboardingScreen
 
 class MainActivity : ComponentActivity() {
-
-    // The answer needs no handling: Settings ▸ Notifications reads the permission when it opens.
-    private val notificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val settings = appContainer.settings
-        if (savedInstanceState == null) askForNotificationsOnce(settings)
 
         setContent {
             val mode by settings.themeMode.collectAsStateWithLifecycle()
+            val onboarded by settings.onboardingDone.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
             val dark = when (mode) {
                 ThemeMode.System -> systemDark
@@ -53,21 +45,11 @@ class MainActivity : ComponentActivity() {
             }
 
             EScheduleTheme(darkTheme = dark) {
-                AppScaffold()
+                // First launch shows the walkthrough (which also asks for the notification permission).
+                Crossfade(targetState = onboarded, label = "onboardingGate") { done ->
+                    if (done) AppScaffold() else OnboardingScreen(onFinished = settings::completeOnboarding)
+                }
             }
-        }
-    }
-
-    /**
-     * Android 13+ keeps notifications off until the user allows them, so ask once on first launch.
-     * A "no" is respected — no asking on every start; Settings ▸ Notifications offers it again.
-     */
-    private fun askForNotificationsOnce(settings: SettingsRepository) {
-        if (Build.VERSION.SDK_INT < 33 || settings.notificationPermissionAsked) return
-        settings.notificationPermissionAsked = true
-        val permission = Manifest.permission.POST_NOTIFICATIONS
-        if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) {
-            notificationPermission.launch(permission)
         }
     }
 
