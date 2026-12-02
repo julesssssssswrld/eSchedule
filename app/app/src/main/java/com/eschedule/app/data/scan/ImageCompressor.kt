@@ -1,13 +1,18 @@
 package com.eschedule.app.data.scan
 
+import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
+import android.net.Uri
 import android.os.Build
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.nio.ByteBuffer
 import kotlin.math.max
 
@@ -22,6 +27,9 @@ import kotlin.math.max
 object ImageCompressor {
     const val MAX_EDGE = 2000
     const val QUALITY = 85
+
+    /** Largest picked file we will read into memory (a big phone photo is 5–15 MB). */
+    private const val MAX_PICKED_BYTES = 40 * 1024 * 1024
 
     /** Long edge of the on-screen preview of the captured photo. */
     const val PREVIEW_EDGE = 1200
@@ -40,6 +48,13 @@ object ImageCompressor {
         var bitmap = decoded
         try {
             bitmap = scaleAndRotate(decoded, turn)
+            // JPEG has no transparency: a see-through PNG would turn black, so put it on white first.
+            if (bitmap.hasAlpha()) {
+                val flat = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+                Canvas(flat).apply { drawColor(Color.WHITE); drawBitmap(bitmap, 0f, 0f, null) }
+                if (bitmap !== decoded) bitmap.recycle()
+                bitmap = flat
+            }
             val out = ByteArrayOutputStream(256 * 1024)
             if (!bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)) {
                 throw ScanException(ScanException.Kind.BadImage, "That picture couldn't be prepared for upload.")
@@ -49,6 +64,36 @@ object ImageCompressor {
             if (bitmap !== decoded) bitmap.recycle()
             decoded.recycle()
         }
+    }
+
+    /**
+     * A picture the user picked from their gallery or files (JPEG, PNG, WebP, HEIC…): read it, then
+     * shrink and convert it like [compress]. Doing this right when it is picked means a 15 MB original
+     * never has to be held on to, retried with, or uploaded.
+     * @throws ScanException when the file can't be opened, is too big, or isn't a picture we can read.
+     */
+    fun compress(resolver: ContentResolver, uri: Uri): ByteArray {
+        val unreadable = ScanException(ScanException.Kind.BadImage, "That picture couldn't be opened. Try another one.")
+        val bytes = try {
+            resolver.openInputStream(uri)?.use { input ->
+                val out = ByteArrayOutputStream(1024 * 1024)
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    out.write(buffer, 0, n)
+                    if (out.size() > MAX_PICKED_BYTES) {
+                        throw ScanException(ScanException.Kind.BadImage, "That picture is too large. Pick a smaller one.")
+                    }
+                }
+                out.toByteArray()
+            }
+        } catch (e: IOException) {
+            null
+        } catch (e: SecurityException) {
+            null
+        } ?: throw unreadable
+        return compress(bytes, rotationDegrees = null)
     }
 
     /**

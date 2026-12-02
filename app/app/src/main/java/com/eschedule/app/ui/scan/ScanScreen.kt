@@ -12,7 +12,14 @@ import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import com.eschedule.app.data.scan.ImageCompressor
+import com.eschedule.app.data.scan.ScanException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -127,6 +134,32 @@ fun ScanScreen(
     ) { granted ->
         hasPermission = granted
         permanentlyDenied = !granted && !cameraRationaleAvailable(context)
+    }
+
+    // ── Picture from the gallery ──────────────────────────────────────────────
+    // The system photo picker needs no storage permission. The pick is shrunk and straightened right
+    // away (off the main thread), so what goes on to the scan is the same small upright JPEG a camera
+    // shot becomes.
+    val scope = rememberCoroutineScope()
+    var loadingPicked by remember { mutableStateOf(false) }
+    val pickLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null && !loadingPicked) {
+            loadingPicked = true
+            scope.launch {
+                try {
+                    val jpeg = withContext(Dispatchers.Default) { ImageCompressor.compress(context.contentResolver, uri) }
+                    onImageCaptured(jpeg, 0) // already upright
+                } catch (e: ScanException) {
+                    Toast.makeText(context, e.userMessage, Toast.LENGTH_SHORT).show()
+                } catch (e: OutOfMemoryError) {
+                    Toast.makeText(context, "That picture is too large. Pick a smaller one.", Toast.LENGTH_SHORT).show()
+                } finally {
+                    loadingPicked = false
+                }
+            }
+        }
     }
 
     // Back from the system settings (or any other app): pick up a change made there.
@@ -345,37 +378,50 @@ fun ScanScreen(
         }
 
         // ── Floating overlay buttons: 50 × 50 at x 336, camera flip y 661, flash y 721 ──
-        if (hasPermission) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = Spacing.lg, bottom = 104.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (cameraSelectors.size > 1) {
-                    CameraOverlayButton(
-                        glyph = R.drawable.ic_scan_flip_glyph,
-                        description = "Switch camera",
-                        tint = Color.White,
-                        onClick = { selectorIndex = (selectorIndex + 1) % cameraSelectors.size },
-                    )
-                }
-
-                val torchTint by animateColorAsState(
-                    targetValue = if (torchEnabled) TorchActiveColor else Color.White,
-                    animationSpec = tween(150),
-                    label = "torchTint",
-                )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = Spacing.lg, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            if (hasPermission && cameraSelectors.size > 1) {
                 CameraOverlayButton(
-                    glyph = R.drawable.ic_scan_flash_glyph,
-                    description = "Toggle flashlight",
-                    tint = torchTint,
+                    glyph = R.drawable.ic_scan_flip_glyph,
+                    description = "Switch camera",
+                    tint = Color.White,
+                    onClick = { selectorIndex = (selectorIndex + 1) % cameraSelectors.size },
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Picking a file needs no camera permission, so this stays available without it.
+                CameraOverlayButton(
+                    glyph = R.drawable.ic_scan_gallery_glyph,
+                    description = "Choose a picture from your gallery",
+                    tint = Color.White,
                     onClick = {
-                        torchEnabled = !torchEnabled
-                        activeCamera?.cameraControl?.enableTorch(torchEnabled)
+                        if (scanStage == null && !loadingPicked) {
+                            pickLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
                     },
                 )
+                if (hasPermission) {
+                    val torchTint by animateColorAsState(
+                        targetValue = if (torchEnabled) TorchActiveColor else Color.White,
+                        animationSpec = tween(150),
+                        label = "torchTint",
+                    )
+                    CameraOverlayButton(
+                        glyph = R.drawable.ic_scan_flash_glyph,
+                        description = "Toggle flashlight",
+                        tint = torchTint,
+                        onClick = {
+                            torchEnabled = !torchEnabled
+                            activeCamera?.cameraControl?.enableTorch(torchEnabled)
+                        },
+                    )
+                }
             }
         }
     }
