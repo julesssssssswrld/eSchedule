@@ -538,7 +538,7 @@ private fun WidgetsArt(modifier: Modifier, reduce: Boolean) {
         }
 
         // The finger: pressing an empty spot, with a ring that grows while it's held
-        val touch = Offset(w / 2f, wTop + wHeight + (phoneH - wHeight - 30 * dp - 2 * (iconSize + 10 * dp)) * 0.42f)
+        val touch = Offset(w / 2f, wTop + wHeight + (phoneH - wHeight - 30 * dp - 2 * (iconSize + 10 * dp)) * 0.3f)
         val hold = (t / 0.55f).coerceIn(0f, 1f)
         drawCircle(colors.title.copy(alpha = 0.22f * (1f - hold * 0.6f)), radius = 12 * dp + hold * 18 * dp, center = touch)
         drawCircle(colors.title.copy(alpha = 0.5f), radius = 9 * dp, center = touch)
@@ -547,13 +547,13 @@ private fun WidgetsArt(modifier: Modifier, reduce: Boolean) {
         val pop = ((t - 0.5f) / 0.12f).coerceIn(0f, 1f) * (1f - ((t - 0.92f) / 0.08f).coerceIn(0f, 1f))
         if (pop > 0f) {
             val pw = 84 * dp
-            val ph = 28 * dp
+            val ph = 24 * dp
             val px = touch.x - pw / 2f
-            val py = touch.y + 18 * dp - (1f - pop) * 6 * dp
+            val py = touch.y + 16 * dp - (1f - pop) * 6 * dp
             drawRoundRect(Color.Black.copy(alpha = 0.18f * pop), Offset(px, py + 3 * dp), Size(pw, ph), CornerRadius(14 * dp))
             drawRoundRect(colors.surface.copy(alpha = pop), Offset(px, py), Size(pw, ph), CornerRadius(14 * dp))
-            drawRoundRect(ClassCyan.copy(alpha = pop), Offset(px + 9 * dp, py + 8 * dp), Size(12 * dp, 12 * dp), CornerRadius(3 * dp))
-            drawRoundRect(colors.text75.copy(alpha = pop), Offset(px + 28 * dp, py + 11 * dp), Size(pw - 40 * dp, 6 * dp), CornerRadius(3 * dp))
+            drawRoundRect(ClassCyan.copy(alpha = pop), Offset(px + 9 * dp, py + 6 * dp), Size(12 * dp, 12 * dp), CornerRadius(3 * dp))
+            drawRoundRect(colors.title.copy(alpha = 0.55f * pop), Offset(px + 28 * dp, py + 9 * dp), Size(pw - 40 * dp, 6 * dp), CornerRadius(3 * dp))
         }
     }
 }
