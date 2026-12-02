@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -587,7 +588,7 @@ private fun DayArea(
 ) {
     val inNow = currentHour in TIME_START.toFloat()..TIME_END.toFloat()
     val hairline = AppTheme.colors.hairline
-    val nowColor = Color(0x80FF0000)
+    val nowColor = Color(0xCCFF0000) // opaque enough to stay visible over a class block
     val density = LocalDensity.current
     val oneDp = with(density) { 1.dp.toPx() }
     val gapBelow = with(density) { 1.dp.roundToPx() }
@@ -609,7 +610,14 @@ private fun DayArea(
                 if (y < -lineH || y > size.height) continue
                 drawRect(hairline, Offset(-panX.toFloat(), y), Size(width, lineH))
             }
+        }.drawWithContent {
+            // Drawn after the class blocks so the now-line is never hidden underneath one.
+            drawContent()
             if (inNow) {
+                val panX = vp.panX.roundToInt()
+                val panY = vp.panY.roundToInt()
+                val width = vp.geometry.dayAreaW * vp.zoom
+                val lineH = max(1f, oneDp.roundToInt().toFloat())
                 val y = (vp.yOfHour(currentHour).roundToInt() - panY).toFloat()
                 drawRect(nowColor, Offset(-panX.toFloat(), y), Size(width, lineH))
             }
