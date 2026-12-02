@@ -74,7 +74,7 @@ class KeyRotator(
         if (keys.isEmpty()) {
             throw ScanException(
                 ScanException.Kind.NoKey,
-                "Add a Gemini API key first (Settings → Developer → API keys).",
+                "Add a Gemini API key first (Settings → API Keys).",
             )
         }
 
@@ -163,6 +163,12 @@ class KeyRotator(
                 "The recognition service is busy. Please try again in a moment.",
                 lastTransient,
             )
+            // Every key that was tried just failed for a reason that won't fix itself (invalid, no credits,
+            // daily limit): say which, instead of calling it a passing rate limit.
+            !coolDownOnly -> ScanException(
+                ScanException.Kind.AllKeysUnavailable,
+                "None of your API keys can be used: " + restingSummary(keys) + " Add another key in Settings.",
+            )
             else -> ScanException(
                 ScanException.Kind.AllKeysUnavailable,
                 "All your API keys hit a limit. Try again in a minute, or add another key in Settings.",
@@ -184,7 +190,8 @@ class KeyRotator(
             }
             "${key.label.ifBlank { "Key" }} ($why)"
         }
-        return parts.joinToString("; ") + "."
+        // Nothing resting (shouldn't happen here): still read as a sentence.
+        return if (parts.isEmpty()) "they were all turned down." else parts.joinToString("; ") + "."
     }
 
     private fun backAt(untilMillis: Long): String {

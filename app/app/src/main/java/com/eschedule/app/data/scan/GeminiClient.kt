@@ -30,6 +30,11 @@ class GeminiClient(private val model: String = DEFAULT_MODEL) {
      */
     suspend fun transcribe(apiKey: String, jpeg: ByteArray, onStage: (ScanStage) -> Unit = {}): String =
         withContext(Dispatchers.IO) {
+        // A key pasted with a line break or other stray characters can't go in an HTTP header (the
+        // connection would throw something unexpected), and can never be a valid key anyway.
+        if (apiKey.any { it.code !in 33..126 }) {
+            throw GeminiFailure(FailureKind.InvalidKey, 0, "The key has characters a key can't contain")
+        }
         val body = buildRequest(jpeg)
         val connection = (URL(ENDPOINT.format(model)).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
