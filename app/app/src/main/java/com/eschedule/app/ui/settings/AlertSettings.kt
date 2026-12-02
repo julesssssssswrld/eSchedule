@@ -154,7 +154,6 @@ internal fun DeliveryCard(prefs: NotificationPrefs, onChange: ((NotificationPref
     val context = LocalContext.current
     var batteryOptimized by remember { mutableStateOf(BackgroundDelivery.batteryOptimized(context)) }
     var exactAllowed by remember { mutableStateOf(BackgroundDelivery.exactAlarmsAllowed(context)) }
-    val maker = remember { BackgroundDelivery.restrictiveMaker }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         batteryOptimized = BackgroundDelivery.batteryOptimized(context)
         exactAllowed = BackgroundDelivery.exactAlarmsAllowed(context)
@@ -181,14 +180,6 @@ internal fun DeliveryCard(prefs: NotificationPrefs, onChange: ((NotificationPref
                 subtitle = "Battery optimization can hold alerts back while the app is closed",
                 action = "Allow",
                 onClick = { BackgroundDelivery.requestBatteryExemption(context) },
-            )
-        }
-        if (maker != null) {
-            ActionRow(
-                title = "Autostart",
-                subtitle = "$maker phones may stop closed apps. Allow Autostart in App info",
-                action = "Open",
-                onClick = { BackgroundDelivery.openAppInfo(context) },
             )
         }
     }
