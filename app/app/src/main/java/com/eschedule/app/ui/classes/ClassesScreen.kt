@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -599,21 +600,31 @@ private fun DayArea(
     }
 
     Layout(
-        modifier = modifier.drawBehind {
-            val panX = vp.panX.roundToInt()
-            val panY = vp.panY.roundToInt()
-            val width = vp.geometry.dayAreaW * vp.zoom
-            val lineH = max(1f, oneDp.roundToInt().toFloat())
-            for (hour in TIME_START until TIME_END) {
-                val y = (vp.yOfHour(hour.toFloat()).roundToInt() - panY).toFloat()
-                if (y < -lineH || y > size.height) continue
-                drawRect(hairline, Offset(-panX.toFloat(), y), Size(width, lineH))
+        modifier = modifier
+            // Hairlines sit behind the class blocks…
+            .drawBehind {
+                val panX = vp.panX.roundToInt()
+                val panY = vp.panY.roundToInt()
+                val width = vp.geometry.dayAreaW * vp.zoom
+                val lineH = max(1f, oneDp.roundToInt().toFloat())
+                for (hour in TIME_START until TIME_END) {
+                    val y = (vp.yOfHour(hour.toFloat()).roundToInt() - panY).toFloat()
+                    if (y < -lineH || y > size.height) continue
+                    drawRect(hairline, Offset(-panX.toFloat(), y), Size(width, lineH))
+                }
             }
-            if (inNow) {
-                val y = (vp.yOfHour(currentHour).roundToInt() - panY).toFloat()
-                drawRect(nowColor, Offset(-panX.toFloat(), y), Size(width, lineH))
-            }
-        },
+            // …but the now-line is painted after them, so it never slips under a class card.
+            .drawWithContent {
+                drawContent()
+                if (inNow) {
+                    val panX = vp.panX.roundToInt()
+                    val panY = vp.panY.roundToInt()
+                    val width = vp.geometry.dayAreaW * vp.zoom
+                    val lineH = max(1f, oneDp.roundToInt().toFloat())
+                    val y = (vp.yOfHour(currentHour).roundToInt() - panY).toFloat()
+                    drawRect(nowColor, Offset(-panX.toFloat(), y), Size(width, lineH))
+                }
+            },
         content = {
             blocks.forEach { block ->
                 key(block.id) {

@@ -416,20 +416,25 @@ fun WidgetsContent() {
                         Spacer(Modifier.height(Spacing.xs))
                         BodyText(
                             "Some phones block apps from adding to the home screen once \"Home screen " +
-                                "shortcuts\" is denied. Turn it on in App info, under Permissions or Other " +
-                                "permissions, then try again."
+                                "shortcuts\" is denied. Open the permissions list, set \"Home screen " +
+                                "shortcuts\" (or \"Create shortcut\" / \"Desktop shortcut\") to Allow, " +
+                                "then try again. On Xiaomi, tap Other permissions first."
+                        )
+                        Spacer(Modifier.height(Spacing.xs))
+                        BodyText(
+                            "Can't find it? This always works on any phone: press and hold an empty " +
+                                "spot on your home screen, tap Widgets, then pick eSchedule."
                         )
                         Spacer(Modifier.height(Spacing.md))
                         EmptyAction(
+                            text = "Open permissions",
+                            onClick = { openPermissionSettings(context) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(Spacing.xs))
+                        EmptyAction(
                             text = "Open App info",
-                            onClick = {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.fromParts("package", context.packageName, null),
-                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            },
+                            onClick = { openAppInfo(context) },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -447,6 +452,92 @@ fun WidgetsContent() {
             color = FigmaTextMuted,
         )
         Spacer(Modifier.height(BottomClearance))
+    }
+}
+
+/** A vendor's own per-app permission screen, for phones whose Permissions page hides the shortcut toggle. */
+private class VendorPermissionScreen(
+    val manufacturers: Set<String>,
+    val pkg: String,
+    val activity: String,
+    val action: String? = null,
+    val packageExtra: String,
+)
+
+private val vendorPermissionScreens = listOf(
+    // Xiaomi / Redmi / Poco (MIUI, HyperOS): "Home screen shortcuts"
+    VendorPermissionScreen(
+        setOf("xiaomi", "redmi", "poco"), "com.miui.securitycenter",
+        "com.miui.permcenter.permissions.PermissionsEditorActivity",
+        action = "miui.intent.action.APP_PERM_EDITOR", packageExtra = "extra_pkgname",
+    ),
+    VendorPermissionScreen(
+        setOf("xiaomi", "redmi", "poco"), "com.miui.securitycenter",
+        "com.miui.permcenter.permissions.AppPermissionsEditorActivity",
+        action = "miui.intent.action.APP_PERM_EDITOR", packageExtra = "extra_pkgname",
+    ),
+    // Oppo / Realme / OnePlus (ColorOS, realme UI): "Create shortcut"
+    VendorPermissionScreen(
+        setOf("oppo", "realme", "oneplus"), "com.oplus.securitypermission",
+        "com.oplus.securitypermission.permission.PermissionAppAllPermissionActivity",
+        packageExtra = "packageName",
+    ),
+    VendorPermissionScreen(
+        setOf("oppo", "realme", "oneplus"), "com.coloros.securitypermission",
+        "com.coloros.securitypermission.permission.PermissionAppAllPermissionActivity",
+        packageExtra = "packageName",
+    ),
+    // Vivo / iQOO (Funtouch OS, OriginOS): "Desktop shortcut"
+    VendorPermissionScreen(
+        setOf("vivo", "iqoo"), "com.vivo.permissionmanager",
+        "com.vivo.permissionmanager.activity.SoftPermissionDetailActivity",
+        action = "secure.intent.action.softPermissionDetail", packageExtra = "packagename",
+    ),
+    VendorPermissionScreen(
+        setOf("vivo", "iqoo"), "com.vivo.permissionmanager",
+        "com.vivo.permissionmanager.activity.PurviewTabActivity",
+        packageExtra = "packagename",
+    ),
+)
+
+/**
+ * Several Chinese Android skins keep the home-screen-shortcut toggle in their own permission
+ * screen, which stock Android's Permissions page doesn't list. On those brands, try the vendor
+ * screen directly; on everything else (or if the skin moved the screen) open the regular App
+ * info page, which is where stock Android keeps its permissions.
+ */
+private fun openPermissionSettings(context: Context) {
+    val maker = Build.MANUFACTURER.lowercase()
+    for (screen in vendorPermissionScreens) {
+        if (maker !in screen.manufacturers) continue
+        val intent = (screen.action?.let { Intent(it) } ?: Intent())
+            .setClassName(screen.pkg, screen.activity)
+            .putExtra(screen.packageExtra, context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+            return
+        } catch (_: Exception) {
+            // This version of the skin names or guards the screen differently: try the next one.
+        }
+    }
+    openAppInfo(context)
+}
+
+/** Stock Android's App info page; present on every device, whatever the skin. */
+private fun openAppInfo(context: Context) {
+    val intent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.fromParts("package", context.packageName, null),
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        Toast.makeText(
+            context,
+            "Open Settings, then Apps, then eSchedule.",
+            Toast.LENGTH_LONG,
+        ).show()
     }
 }
 
