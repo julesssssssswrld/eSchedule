@@ -1,7 +1,16 @@
 package com.eschedule.app.ui.scan
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.app.ActivityCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
@@ -76,6 +85,18 @@ import com.eschedule.app.ui.components.appShadow
 // ── Design tokens ──────────────────────────────────────────────────────────────
 private val TorchActiveColor = Color(0xFFFFE066)
 
+/** True while Android would still show its camera prompt (after one "Don't allow", not two). */
+private fun cameraRationaleAvailable(context: Context): Boolean {
+    val activity = context.findActivity() ?: return false
+    return ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.CAMERA)
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 fun ScanScreen(
     captureRequested: Boolean = false,
@@ -99,9 +120,22 @@ fun ScanScreen(
                 == PackageManager.PERMISSION_GRANTED,
         )
     }
+    // After "Don't allow" twice Android stops showing its prompt, so only the app's settings can help.
+    var permanentlyDenied by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { granted -> hasPermission = granted }
+    ) { granted ->
+        hasPermission = granted
+        permanentlyDenied = !granted && !cameraRationaleAvailable(context)
+    }
+
+    // Back from the system settings (or any other app): pick up a change made there.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        hasPermission = granted
+        if (granted) permanentlyDenied = false
+    }
 
     LaunchedEffect(Unit) {
         if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
@@ -187,7 +221,11 @@ fun ScanScreen(
                     when {
                         !hasPermission -> {
                             Text(
-                                text = "Camera permission required.\nTap to grant.",
+                                text = if (permanentlyDenied) {
+                                    "Camera permission required.\nTap to open settings and allow it."
+                                } else {
+                                    "Camera permission required.\nTap to grant."
+                                },
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp,
                                 color = FigmaTextMuted,
@@ -198,7 +236,18 @@ fun ScanScreen(
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null,
-                                    ) { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                                    ) {
+                                        if (permanentlyDenied) {
+                                            context.startActivity(
+                                                Intent(
+                                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                    Uri.fromParts("package", context.packageName, null),
+                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        } else {
+                                            permissionLauncher.launch(Manifest.permission.CAMERA)
+                                        }
+                                    },
                             )
                         }
                         else -> {
