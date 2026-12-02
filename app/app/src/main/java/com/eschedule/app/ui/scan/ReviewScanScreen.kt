@@ -114,15 +114,18 @@ fun ReviewScanScreen(
                         .rotate(45f),
                 )
             }
-            Spacer(Modifier.width(Spacing.sm))
-            SheetSaveButton(onClick = { if (!isSaving) onSave() })
+            // Nothing recognised (or every row removed): there is nothing to save, only to close.
+            if (items.isNotEmpty()) {
+                Spacer(Modifier.width(Spacing.sm))
+                SheetSaveButton(onClick = { if (!isSaving) onSave() })
+            }
         }
 
         if (items.isEmpty()) {
             EmptyState(
                 art = EmptyArt.Inbox,
                 title = "Nothing found",
-                message = "We couldn't find any classes in this photo. Close this screen and try scanning again.",
+                message = "No classes to save here. Close this screen and try scanning again.",
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
