@@ -125,7 +125,7 @@ fun NotificationsOffBanner(
 }
 
 /** Android still shows its own prompt after one "Don't allow"; after the second it never does. */
-private fun canAskAgain(context: Context): Boolean {
+internal fun canAskAgain(context: Context): Boolean {
     if (Build.VERSION.SDK_INT < 33) return false
     val permission = Manifest.permission.POST_NOTIFICATIONS
     if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) return false

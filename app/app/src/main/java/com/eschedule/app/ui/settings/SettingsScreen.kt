@@ -2,7 +2,6 @@ package com.eschedule.app.ui.settings
 
 import android.Manifest
 import android.content.Intent
-import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -54,7 +53,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +80,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.eschedule.app.data.ApiKeyEntry
 import com.eschedule.app.data.NotificationPrefs
 import com.eschedule.app.notify.Notifier
+import com.eschedule.app.ui.home.canAskAgain
 import com.eschedule.app.data.ThemeMode
 import com.eschedule.app.theme.Spacing
 import com.eschedule.app.ui.components.CardRadius
@@ -434,7 +433,6 @@ private fun NotificationsContent(
 ) {
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(Notifier.canPost(context)) }
-    var askedOnce by rememberSaveable { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         allowed = Notifier.canPost(context)
     }
@@ -468,11 +466,10 @@ private fun NotificationsContent(
                 EmptyAction(
                     text = "Allow notifications",
                     onClick = {
-                        if (Build.VERSION.SDK_INT >= 33 && !askedOnce) {
-                            askedOnce = true
+                        if (canAskAgain(context)) {
                             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
-                            // Already asked (or switched off in the system): the system settings decide.
+                            // Denied twice (or switched off in the system): only the settings can change it.
                             context.startActivity(
                                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
