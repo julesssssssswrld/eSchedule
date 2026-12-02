@@ -97,12 +97,11 @@ import com.eschedule.app.ui.components.appShadow
 // ─────────────────────────────────────────────────────────────────────────────
 // Settings
 //   Root list → sub-pages (kept in local state; the system back gesture returns to the list).
-//   The info pages (Widgets, About, Privacy) live in InfoPages.kt.
+//   The info pages (About, Privacy) live in InfoPages.kt.
 // ─────────────────────────────────────────────────────────────────────────────
 
 private enum class SettingsPage(val title: String) {
     Root(""),
-    Widgets("Widgets"),
     Notifications("Notification & Reminder"),
     Theme("Theme"),
     AboutUs("About Us"),
@@ -163,9 +162,6 @@ fun SettingsScreen(
             SettingsPage.ApiKey -> SubPage(current.title, onBack = { page = SettingsPage.Root }) {
                 ApiKeysContent(apiKeys, activeApiKeyId, onSaveApiKey, onDeleteApiKey, onSetActiveApiKey)
             }
-            SettingsPage.Widgets -> SubPage(current.title, onBack = { page = SettingsPage.Root }) {
-                WidgetsContent()
-            }
             SettingsPage.AboutUs -> SubPage(current.title, onBack = { page = SettingsPage.Root }) {
                 AboutContent()
             }
@@ -213,7 +209,6 @@ private fun SettingsRoot(
     onOpen: (SettingsPage) -> Unit,
 ) {
     val general = listOf(
-        SettingsItem("Widgets", R.drawable.ic_settings_widgets, SettingsPage.Widgets),
         SettingsItem("Notification & Reminder", R.drawable.ic_settings_notifications, SettingsPage.Notifications),
         SettingsItem("Theme", R.drawable.ic_settings_theme, SettingsPage.Theme, themeLabel),
     )

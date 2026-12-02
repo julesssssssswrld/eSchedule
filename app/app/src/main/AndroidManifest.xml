@@ -82,11 +82,6 @@
                 android:resource="@xml/widget_reminders_info" />
         </receiver>
 
-        <!-- Shows "added to home screen" once the launcher confirms a widget was pinned -->
-        <receiver
-            android:name=".widget.WidgetPinSuccessReceiver"
-            android:exported="false" />
-
         <!-- Wakes the widgets when a class starts or ends, or a reminder comes due -->
         <receiver
             android:name=".widget.WidgetRefreshReceiver"

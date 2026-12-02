@@ -1,18 +1,8 @@
 package com.eschedule.app.ui.settings
 
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
-import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -29,12 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,22 +32,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.pm.PackageInfoCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import com.eschedule.app.R
 import com.eschedule.app.theme.AppTheme
 import com.eschedule.app.theme.Spacing
-import com.eschedule.app.ui.components.EmptyAction
 import com.eschedule.app.ui.components.FigmaTextMuted
 import com.eschedule.app.ui.components.ScreenMargin
 import com.eschedule.app.ui.components.appShadow
-import com.eschedule.app.widget.WidgetPinner
 
 // ─────────────────────────────────────────────────────────────────────────────
-// The read-mostly Settings pages: About us, Privacy policy and Widgets.
+// The read-mostly Settings pages: About us and Privacy policy.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── Shared bits ───────────────────────────────────────────────────────────────
@@ -117,7 +95,8 @@ private val AboutParagraphs = listOf(
         "or on-screen timetable and the app reads it for you, filling in every class with its " +
         "time, days and room so you never have to type a schedule out by hand.",
     "Add reminders for tasks and deadlines, get a heads-up before each class begins, and keep " +
-        "your day in view from the home screen with a widget. Everything is stored on your " +
+        "your day in view from the home screen with a widget: press and hold an empty spot on " +
+        "your home screen, tap Widgets and pick eSchedule. Everything is stored on your " +
         "device, so your schedule stays private and works without an account.",
     "eSchedule is designed and built by a small team that believes staying organized should " +
         "take seconds, not setup.",
@@ -312,153 +291,4 @@ fun PrivacyContent() {
         }
         Spacer(Modifier.height(BottomClearance))
     }
-}
-
-// ── Widgets ───────────────────────────────────────────────────────────────────
-
-/** Time for the launcher's "Add widget?" dialog to come up before checking whether anything happened. */
-private const val PIN_SETTLE_MS = 2_000L
-/** The launcher binds the new widget just after its dialog closes. */
-private const val PIN_BIND_MS = 500L
-
-@Composable
-fun WidgetsContent() {
-    val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    // Bumped on every "Add to home screen" tap the launcher accepted; 0 = none yet on this visit.
-    var pinRequest by remember { mutableIntStateOf(0) }
-    var widgetsBefore by remember { mutableIntStateOf(0) }
-    var showBlockedHint by remember { mutableStateOf(false) }
-
-    // Some phones (Xiaomi, Oppo, Realme, Vivo…) silently drop the request once their own
-    // "Home screen shortcuts" permission is denied, and never ask again. If no widget turns up
-    // once the user is back on this page, point them to where that permission lives.
-    LaunchedEffect(pinRequest) {
-        if (pinRequest == 0) return@LaunchedEffect
-        delay(PIN_SETTLE_MS)
-        lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
-        delay(PIN_BIND_MS)
-        showBlockedHint = WidgetPinner.widgetCount(context) <= widgetsBefore
-    }
-    // Added one by hand from the home screen in the meantime: the hint has done its job.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (showBlockedHint && WidgetPinner.widgetCount(context) > widgetsBefore) showBlockedHint = false
-    }
-
-    fun requestPin(pin: (Context) -> WidgetPinner.Result) {
-        val before = WidgetPinner.widgetCount(context)
-        if (pinWidget(context, pin)) {
-            widgetsBefore = before
-            pinRequest++
-        }
-    }
-
-    Column(modifier = Modifier.padding(horizontal = ScreenMargin)) {
-        BodyText("Keep your day on your home screen. Widgets update by themselves as classes start and end and reminders come due.")
-        Spacer(Modifier.height(Spacing.md))
-
-        SettingsCard {
-            Column(modifier = Modifier.padding(Spacing.md)) {
-                Text(
-                    text = "Today's schedule",
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = AppTheme.colors.text,
-                )
-                Spacer(Modifier.height(Spacing.xs))
-                BodyText("Every class you have left today in order, with the one in progress highlighted.")
-                Spacer(Modifier.height(Spacing.md))
-                EmptyAction(
-                    text = "Add to home screen",
-                    onClick = { requestPin(WidgetPinner::pinToday) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
-        Spacer(Modifier.height(Spacing.md))
-        SettingsCard {
-            Column(modifier = Modifier.padding(Spacing.md)) {
-                Text(
-                    text = "Open reminders",
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = AppTheme.colors.text,
-                )
-                Spacer(Modifier.height(Spacing.xs))
-                BodyText("What's still open, soonest first, with when each is due. Tick the box to mark one done without opening the app.")
-                Spacer(Modifier.height(Spacing.md))
-                EmptyAction(
-                    text = "Add to home screen",
-                    onClick = { requestPin(WidgetPinner::pinReminders) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
-        AnimatedVisibility(
-            visible = showBlockedHint,
-            enter = fadeIn(tween(200)) + expandVertically(tween(220)),
-            exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
-        ) {
-            Column(Modifier.padding(top = Spacing.md)) {
-                SettingsCard {
-                    Column(modifier = Modifier.padding(Spacing.md)) {
-                        Text(
-                            text = "Widget didn't show up?",
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AppTheme.colors.text,
-                        )
-                        Spacer(Modifier.height(Spacing.xs))
-                        BodyText(
-                            "Some phones block apps from adding to the home screen once \"Home screen " +
-                                "shortcuts\" is denied. Turn it on in App info, under Permissions or Other " +
-                                "permissions, then try again."
-                        )
-                        Spacer(Modifier.height(Spacing.md))
-                        EmptyAction(
-                            text = "Open App info",
-                            onClick = {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.fromParts("package", context.packageName, null),
-                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(Spacing.md))
-        Text(
-            text = "Can't see the button work? Press and hold an empty spot on your home screen, " +
-                "tap Widgets and look for eSchedule. Widgets follow your phone's light or dark " +
-                "setting.",
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
-            color = FigmaTextMuted,
-        )
-        Spacer(Modifier.height(BottomClearance))
-    }
-}
-
-/** Asks the launcher for a widget; false (with a toast saying what to do instead) if it can't. */
-private fun pinWidget(context: Context, pin: (Context) -> WidgetPinner.Result): Boolean {
-    if (pin(context) == WidgetPinner.Result.Unsupported) {
-        Toast.makeText(
-            context,
-            "Your launcher can't add widgets from here. Press and hold your home screen and pick eSchedule under Widgets.",
-            Toast.LENGTH_LONG,
-        ).show()
-        return false
-    }
-    return true
 }

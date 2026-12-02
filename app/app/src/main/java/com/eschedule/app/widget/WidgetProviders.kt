@@ -6,7 +6,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import com.eschedule.app.runAsync
 
 private const val TAG = "Widgets"
@@ -37,16 +36,4 @@ class RemindersWidgetProvider : BaseWidgetProvider()
 /** Fires at the next class start / end, reminder due time or midnight so the widgets move on by themselves. */
 class WidgetRefreshReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) = redraw(context)
-}
-
-/** The launcher placed a widget the app asked for: confirm it with a toast. */
-class WidgetPinSuccessReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val message = intent.getIntExtra(EXTRA_MESSAGE, 0).takeIf { it != 0 } ?: return
-        Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
-    }
-
-    companion object {
-        const val EXTRA_MESSAGE = "message"
-    }
 }
