@@ -3,6 +3,7 @@ package com.eschedule.app.data.local
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -26,6 +27,20 @@ interface ClassDao {
 
     @Query("DELETE FROM classes WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    /** Deletes [replacedIds], then inserts [entity] when it is new (id = 0) or updates it. All or nothing. */
+    @Transaction
+    suspend fun replaceAndSave(replacedIds: Collection<Long>, entity: ClassEntity) {
+        replacedIds.forEach { deleteById(it) }
+        if (entity.id == 0L) insert(entity) else update(entity)
+    }
+
+    /** Deletes [replacedIds], then inserts [entities]. All or nothing. */
+    @Transaction
+    suspend fun replaceAndInsertAll(replacedIds: Collection<Long>, entities: List<ClassEntity>) {
+        replacedIds.forEach { deleteById(it) }
+        insertAll(entities)
+    }
 }
 
 @Dao

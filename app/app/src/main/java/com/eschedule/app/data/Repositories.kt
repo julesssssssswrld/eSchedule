@@ -23,32 +23,25 @@ class ClassRepository(private val dao: ClassDao) {
         if (cls.id == 0L) dao.insert(cls.toEntity())
         else dao.update(cls.toEntity()).let { cls.id }
 
-    suspend fun saveAll(classes: List<SchoolClass>) = dao.insertAll(classes.map { it.toEntity() })
-
     /** Checks [candidate] against everything saved: fine, a duplicate (refuse) or a conflict (ask). */
     suspend fun check(candidate: SchoolClass): SaveCheck = checkAgainst(candidate, classes.first())
 
-    /** Deletes the classes in [replaceIds] and saves [cls] in their place. */
-    suspend fun replaceAndSave(cls: SchoolClass, replaceIds: Collection<Long>) {
-        replaceIds.forEach { dao.deleteById(it) }
-        save(cls)
-    }
+    /** Deletes the classes in [replaceIds] and saves [cls] in their place, in one transaction. */
+    suspend fun replaceAndSave(cls: SchoolClass, replaceIds: Collection<Long>) =
+        dao.replaceAndSave(replaceIds, cls.toEntity())
 
     suspend fun plan(incoming: List<SchoolClass>): ImportPlan = planImport(incoming, classes.first())
 
     /**
      * Applies an [ImportPlan]: the clean classes are always added; the conflicting ones are added only
      * when [replaceConflicts] is true, in which case the classes they overlap are deleted first.
-     * Returns how many classes were added.
+     * The deletes and inserts run in one transaction. Returns how many classes were added.
      */
     suspend fun applyImport(plan: ImportPlan, replaceConflicts: Boolean): Int {
-        val toSave = if (replaceConflicts) {
-            plan.conflicts.flatMap { it.existing }.map { it.id }.distinct().forEach { dao.deleteById(it) }
-            plan.toAdd + plan.conflicts.map { it.incoming }
-        } else {
-            plan.toAdd
-        }
-        saveAll(toSave)
+        val conflicts = if (replaceConflicts) plan.conflicts else emptyList()
+        val replacedIds = conflicts.flatMap { it.existing }.map { it.id }.distinct()
+        val toSave = plan.toAdd + conflicts.map { it.incoming }
+        dao.replaceAndInsertAll(replacedIds, toSave.map { it.toEntity() })
         return toSave.size
     }
 
