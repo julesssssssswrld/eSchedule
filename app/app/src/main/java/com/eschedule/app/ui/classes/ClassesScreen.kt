@@ -69,6 +69,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -637,7 +638,9 @@ private fun DayArea(
                             lineHeight = (labelSize + 3f).sp,
                             fontWeight = FontWeight.Normal,
                             color = Color.White,
-                            modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+                            // A title longer than the block ends in "…" instead of being cut off mid-letter.
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 4.dp, end = 2.dp, top = 2.dp),
                         )
                     }
                 }
