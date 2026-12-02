@@ -220,35 +220,42 @@ fun ScanScreen(
                 ) {
                     when {
                         !hasPermission -> {
-                            Text(
-                                text = if (permanentlyDenied) {
-                                    "Camera permission required.\nTap to open settings and allow it."
-                                } else {
-                                    "Camera permission required.\nTap to grant."
-                                },
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp,
-                                color = FigmaTextMuted,
-                                textAlign = TextAlign.Center,
+                            // The whole box is the button, not just the words in it.
+                            Box(
                                 modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .padding(horizontal = 32.dp)
+                                    .fillMaxSize()
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null,
                                     ) {
                                         if (permanentlyDenied) {
-                                            context.startActivity(
-                                                Intent(
-                                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                    Uri.fromParts("package", context.packageName, null),
-                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            )
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(
+                                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                        Uri.fromParts("package", context.packageName, null),
+                                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                )
+                                            }
                                         } else {
                                             permissionLauncher.launch(Manifest.permission.CAMERA)
                                         }
                                     },
-                            )
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (permanentlyDenied) {
+                                        "Camera permission required.\nTap to open settings and allow it."
+                                    } else {
+                                        "Camera permission required.\nTap to grant."
+                                    },
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                    color = FigmaTextMuted,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 32.dp),
+                                )
+                            }
                         }
                         else -> {
                             AndroidView(
