@@ -25,6 +25,8 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.TorchState
+import androidx.lifecycle.Observer
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.Crossfade
@@ -116,6 +118,8 @@ class ScanControlsState {
     var hasPermission by mutableStateOf(false)
     var canFlip by mutableStateOf(false)
     var torchOn by mutableStateOf(false)
+    /** False when the lens in use has no flash (most front cameras): the button is shown dimmed. */
+    var hasFlash by mutableStateOf(true)
     var onTorch: () -> Unit = {}
     var onFlip: () -> Unit = {}
     var onPick: () -> Unit = {}
@@ -198,7 +202,6 @@ fun ScanScreen(
         mutableStateOf(listOf(CameraSelector.DEFAULT_BACK_CAMERA))
     }
     var selectorIndex by remember { mutableIntStateOf(0) }
-    var torchEnabled  by remember { mutableStateOf(false) }
     var activeCamera: Camera?              by remember { mutableStateOf(null) }
     var imageCaptureUc: ImageCapture?      by remember { mutableStateOf(null) }
     var cameraProvider: ProcessCameraProvider? by remember { mutableStateOf(null) }
@@ -209,16 +212,29 @@ fun ScanScreen(
 
     val currentSelector = cameraSelectors[selectorIndex]
 
-    LaunchedEffect(currentSelector) { torchEnabled = false }
+    // Whether the torch is on is the camera's word, not ours: it goes off by itself when the camera
+    // closes (app in the background, switching lens), so the button follows the camera's own state.
+    DisposableEffect(activeCamera) {
+        val torchState = activeCamera?.cameraInfo?.torchState
+        val observer = Observer<Int> { controls.torchOn = it == TorchState.ON }
+        torchState?.observe(lifecycleOwner, observer)
+        onDispose {
+            torchState?.removeObserver(observer)
+            controls.torchOn = false
+        }
+    }
+    val hasFlash = activeCamera?.cameraInfo?.hasFlashUnit() == true
 
     // Hand the floating buttons their state and actions.
     SideEffect {
         controls.hasPermission = hasPermission
         controls.canFlip = hasPermission && cameraSelectors.size > 1
-        controls.torchOn = torchEnabled
+        controls.hasFlash = hasFlash
         controls.onTorch = {
-            torchEnabled = !torchEnabled
-            activeCamera?.cameraControl?.enableTorch(torchEnabled)
+            val camera = activeCamera
+            if (camera != null && camera.cameraInfo.hasFlashUnit()) {
+                camera.cameraControl.enableTorch(camera.cameraInfo.torchState.value != TorchState.ON)
+            }
         }
         controls.onFlip = { selectorIndex = (selectorIndex + 1) % cameraSelectors.size }
         controls.onPick = {
@@ -438,7 +454,11 @@ fun ScanControls(state: ScanControlsState, modifier: Modifier = Modifier) {
     ) {
         if (state.hasPermission) {
             val torchTint by animateColorAsState(
-                targetValue = if (state.torchOn) TorchActiveColor else Color.White,
+                targetValue = when {
+                    !state.hasFlash -> Color.White.copy(alpha = 0.4f)
+                    state.torchOn -> TorchActiveColor
+                    else -> Color.White
+                },
                 animationSpec = tween(150),
                 label = "torchTint",
             )
